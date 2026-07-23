@@ -1,0 +1,3355 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0f">
+<title>The Handy Controller</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap');
+  :root {
+    --bg: #0a0a0f; --surface: #12121a; --border: #1e1e2e;
+    --accent: #c084fc; --accent2: #818cf8; --danger: #f87171;
+    --success: #34d399; --warn: #fbbf24; --text: #e2e8f0; --muted: #64748b;
+    --glow: rgba(192,132,252,0.15);
+  }
+  body.light-mode {
+    --bg: #f0f0f7; --surface: #ffffff; --border: #d1d5db;
+    --text: #1a1a2e; --muted: #6b7280; --glow: rgba(192,132,252,0.1);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  body { background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); -webkit-user-select: none; user-select: none; }
+  header { text-align: center; margin-bottom: 32px; }
+  header h1 { font-family: 'Space Mono', monospace; font-size: 1.6rem; font-weight: 700; letter-spacing: 0.1em; background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  header p { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
+  .btn-theme { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; color: var(--muted); cursor: pointer; font-size: 1rem; transition: all 0.2s; }
+  .btn-theme:hover { border-color: var(--accent); color: var(--text); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; width: 100%; max-width: 480px; margin-bottom: 16px; }
+  .card-title { font-size: 0.7rem; font-family: 'Space Mono', monospace; color: var(--muted); letter-spacing: 0.15em; text-transform: uppercase; margin-bottom: 12px; }
+  .connection-row { display: flex; gap: 8px; align-items: center; }
+  input[type="text"] { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; color: var(--text); font-family: 'Space Mono', monospace; font-size: 0.85rem; outline: none; transition: border-color 0.2s; -webkit-user-select: text; user-select: text; }
+  select { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; color: var(--text); font-family: 'Space Grotesk', sans-serif; font-size: 0.85rem; outline: none; cursor: pointer; transition: border-color 0.2s; }
+  select:focus { border-color: var(--accent); }
+  select:disabled { opacity: 0.4; cursor: not-allowed; }
+  input[type="text"]:focus { border-color: var(--accent); }
+  .btn-connect { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border: none; border-radius: 10px; padding: 10px 18px; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: opacity 0.2s; white-space: nowrap; }
+  .btn-connect:hover { opacity: 0.85; } .btn-connect:disabled { opacity: 0.4; cursor: not-allowed; }
+  .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 8px; flex-shrink: 0; }
+  .status-dot.connected { background: var(--success); box-shadow: 0 0 8px var(--success); }
+  .status-dot.error { background: var(--danger); }
+  .status-dot.warn { background: var(--warn); }
+  .status-text { font-size: 0.8rem; color: var(--muted); margin-top: 10px; display: flex; align-items: center; }
+  .scripts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .script-btn { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 14px 12px; cursor: pointer; transition: all 0.2s; text-align: left; color: var(--text); font-family: 'Space Grotesk', sans-serif; }
+  .script-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--glow); transform: translateY(-1px); }
+  .script-btn.active { border-color: var(--accent); background: rgba(192,132,252,0.1); box-shadow: 0 0 16px var(--glow); }
+  .script-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .script-btn .s-name { font-weight: 600; font-size: 0.88rem; display: block; margin-bottom: 4px; }
+  .script-btn .s-desc { font-size: 0.72rem; color: var(--muted); }
+  .script-btn .s-icon { font-size: 1.1rem; margin-bottom: 6px; display: block; }
+  .controls-row { display: flex; gap: 10px; margin-bottom: 14px; }
+  .btn-stop { flex: 1; background: rgba(248,113,113,0.1); border: 1px solid var(--danger); border-radius: 12px; padding: 12px; color: var(--danger); font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 0.9rem; cursor: pointer; transition: all 0.2s; }
+  .btn-stop:hover { background: rgba(248,113,113,0.2); } .btn-stop:disabled { opacity: 0.3; cursor: not-allowed; }
+  .btn-ohgott { background: rgba(129,140,248,0.1); border: 1px solid var(--accent2); border-radius: 12px; padding: 12px 16px; color: var(--accent2); font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+  .btn-ohgott:disabled { opacity: 0.3; cursor: not-allowed; }
+  .slider-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .slider-label { font-size: 0.75rem; color: var(--muted); font-family: 'Space Mono', monospace; width: 80px; flex-shrink: 0; }
+  input[type="range"] { flex: 1; -webkit-appearance: none; appearance: none; height: 4px; background: var(--border); border-radius: 2px; outline: none; touch-action: pan-y; }
+  input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); cursor: pointer; box-shadow: 0 0 8px var(--glow); }
+  input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: none; border-radius: 50%; background: var(--accent); cursor: pointer; box-shadow: 0 0 8px var(--glow); }
+  input[type="range"]::-moz-range-track { height: 4px; background: var(--border); border-radius: 2px; }
+  input[type="range"]:disabled { opacity: 0.4; }
+  .slider-val { font-family: 'Space Mono', monospace; font-size: 0.8rem; color: var(--accent); width: 42px; text-align: right; }
+  .active-label { font-size: 1.1rem; font-weight: 700; color: var(--accent); letter-spacing: 0.05em; }
+  .active-label.running { text-shadow: 0 0 12px var(--accent); }
+  .progress-wrap { background: var(--bg); border-radius: 8px; height: 6px; overflow: hidden; margin-bottom: 10px; }
+  .progress-bar { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); border-radius: 8px; width: 0%; transition: width 0.2s linear; }
+  .progress-info { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.72rem; color: var(--muted); font-family: 'Space Mono', monospace; margin-bottom: 14px; gap: 8px; }
+  .claude-box { background: var(--bg); border-left: 2px solid var(--accent); border-radius: 0 10px 10px 0; padding: 16px 18px; font-size: 1.15rem; line-height: 1.7; color: var(--text); min-height: 70px; font-style: italic; position: relative; }
+  .claude-box::before { content: 'KI'; position: absolute; top: -8px; left: 12px; background: var(--accent); color: #fff; font-size: 0.6rem; font-family: 'Space Mono', monospace; padding: 1px 6px; border-radius: 4px; font-style: normal; font-weight: 700; letter-spacing: 0.1em; }
+  .timer-inline { font-family: 'Space Mono', monospace; font-size: 1.4rem; color: var(--accent); text-align: center; margin-top: 10px; display: none; }
+  .phase-inline { text-align: center; font-size: 0.75rem; color: var(--accent); font-family: 'Space Mono', monospace; margin-top: 4px; letter-spacing: 0.1em; display: none; }
+  .btn-skip { width: 100%; margin-top: 8px; background: rgba(129,140,248,0.1); border: 1px solid var(--accent2); border-radius: 10px; padding: 9px; color: var(--accent2); font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 0.85rem; cursor: pointer; display: none; }
+  .typing-cursor { display: inline-block; width: 2px; height: 1em; background: var(--accent); margin-left: 2px; vertical-align: text-bottom; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  @keyframes pulse-glow { 0%,100% { box-shadow: 0 0 0 0 var(--glow); } 50% { box-shadow: 0 0 20px 4px var(--glow); } }
+  .card.running { animation: pulse-glow 2s ease-in-out infinite; }
+  .remote-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .btn-remote { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 14px 8px; cursor: pointer; color: var(--text); font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 0.85rem; transition: all 0.2s; text-align: center; }
+  .btn-remote:active { transform: scale(0.95); background: var(--glow); border-color: var(--accent); }
+  .btn-remote:disabled { opacity: 0.3; cursor: not-allowed; }
+  .btn-remote .r-icon { font-size: 1.4rem; display: block; margin-bottom: 4px; }
+  .btn-remote.danger { border-color: var(--danger); color: var(--danger); }
+  .btn-remote.accent { border-color: var(--accent); color: var(--accent); }
+  .feature-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .btn-feature { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 14px 12px; cursor: pointer; transition: all 0.2s; text-align: left; color: var(--text); font-family: 'Space Grotesk', sans-serif; }
+  .btn-feature:hover:not(:disabled) { border-color: var(--accent); background: var(--glow); }
+  .btn-feature.active { border-color: var(--accent); background: rgba(192,132,252,0.1); }
+  .btn-feature:disabled { opacity: 0.35; cursor: not-allowed; }
+  .btn-feature .f-icon { font-size: 1.3rem; display: block; margin-bottom: 6px; }
+  .btn-feature .f-name { font-weight: 600; font-size: 0.88rem; display: block; margin-bottom: 3px; }
+  .btn-feature .f-desc { font-size: 0.72rem; color: var(--muted); }
+  .pause-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .btn-pause-quick { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; color: var(--muted); font-family: 'Space Grotesk', sans-serif; font-size: 0.78rem; cursor: pointer; transition: all 0.2s; }
+  .btn-pause-quick:hover { border-color: var(--accent); color: var(--text); }
+  .voice-row { display: flex; gap: 8px; align-items: center; }
+  .btn-send { background: var(--border); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; color: var(--text); cursor: pointer; font-size: 1rem; transition: all 0.2s; }
+  .btn-send:hover { border-color: var(--accent); background: var(--glow); }
+  .btn-mic { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; color: var(--muted); cursor: pointer; font-size: 1.1rem; transition: all 0.2s; }
+  .btn-mic.active { border-color: var(--danger); color: var(--danger); animation: pulse-glow 1.5s ease-in-out infinite; }
+  #happyEndCard { display: none; border-color: var(--accent); }
+  .btn-happy { border-radius: 12px; padding: 14px; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 1rem; cursor: pointer; width: 100%; margin-bottom: 8px; }
+  .btn-auto { flex:1; background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:9px 6px; color:var(--muted); font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:0.78rem; cursor:pointer; transition:all 0.2s; text-align:center; }
+  .btn-auto:hover { border-color:var(--accent); color:var(--text); }
+  .btn-auto.active-soft    { border-color:#34d399; color:#34d399; background:rgba(52,211,153,0.1); }
+  .btn-auto.active-medium  { border-color:var(--accent); color:var(--accent); background:rgba(192,132,252,0.1); }
+  .btn-auto.active-nomercy { border-color:#f87171; color:#f87171; background:rgba(248,113,113,0.1); }
+  .stat-box { background: var(--bg); border-radius: 10px; padding: 12px; text-align: center; }
+  .stat-val { font-family: 'Space Mono', monospace; font-size: 1.3rem; color: var(--accent); }
+  .stat-lbl { font-size: 0.68rem; color: var(--muted); margin-top: 4px; }
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom)); background: var(--surface); border: 1px solid var(--danger); color: var(--text); padding: 10px 16px; border-radius: 10px; font-size: 0.82rem; z-index: 99; opacity: 0; pointer-events: none; transition: opacity 0.25s; max-width: 90vw; }
+  .toast.show { opacity: 1; }
+
+  /* Einfache Fernbedienung */
+  .simple-wrap { display:flex; gap:22px; align-items:stretch; }
+  .stroke-track { position:relative; width:78px; flex-shrink:0; height:260px; touch-action:none; -webkit-user-select:none; user-select:none; background:var(--bg); border:1px solid var(--border); border-radius:14px; touch-action:none; cursor:grab; overflow:hidden; }
+  .stroke-zone { pointer-events:none; position:absolute; left:0; right:0; background:linear-gradient(180deg, rgba(192,132,252,0.35), rgba(129,140,248,0.25)); border-top:2px solid var(--accent); border-bottom:2px solid var(--accent2); }
+  .stroke-handle { pointer-events:none; touch-action:none; position:absolute; left:50%; width:60px; height:26px; margin-left:-30px; margin-bottom:-13px; border-radius:13px; background:var(--surface); border:2px solid var(--accent); display:flex; align-items:center; justify-content:center; }
+  .stroke-handle::after { content:'≡'; color:var(--accent); font-size:0.8rem; line-height:1; }
+  .stroke-handle.bot { border-color:var(--accent2); }
+  .stroke-handle.bot::after { color:var(--accent2); }
+  .stroke-marker { position:absolute; left:4px; right:4px; height:3px; border-radius:2px; background:var(--success); box-shadow:0 0 10px var(--success); margin-bottom:-1.5px; opacity:0; transition:opacity .3s; pointer-events:none; }
+  .stroke-side { flex:1; display:flex; flex-direction:column; justify-content:space-between; }
+  .stroke-read { display:flex; justify-content:space-between; align-items:baseline; font-family:'Space Mono',monospace; font-size:0.75rem; color:var(--muted); }
+  .stroke-read b { color:var(--accent); font-weight:400; font-size:0.95rem; }
+  .big-slider { -webkit-appearance:none; appearance:none; width:100%; height:10px; border-radius:5px; background:var(--border); outline:none; touch-action:pan-y; }
+  .big-slider::-webkit-slider-thumb { -webkit-appearance:none; width:30px; height:30px; border-radius:50%; background:linear-gradient(135deg,var(--accent),var(--accent2)); cursor:pointer; box-shadow:0 0 12px var(--glow); }
+  .big-slider::-moz-range-thumb { width:30px; height:30px; border:none; border-radius:50%; background:var(--accent); cursor:pointer; }
+  .btn-big { flex:1; width:100%; border-radius:14px; padding:16px; font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:1rem; cursor:pointer; border:2px solid var(--accent); background:rgba(192,132,252,0.12); color:var(--accent); }
+  .btn-big.stop { border-color:var(--danger); background:rgba(248,113,113,0.12); color:var(--danger); }
+
+
+  .stroke-active { pointer-events:none; position:absolute; left:8px; right:8px; border-radius:4px; background:rgba(52,211,153,0.30); border-top:2px solid var(--success); border-bottom:2px solid var(--success); opacity:0; transition:opacity .3s, bottom .25s, height .25s; }
+  .stroke-marker { z-index:2; }
+
+  .rnd-row { display:flex; justify-content:space-between; align-items:baseline; font-family:'Space Mono',monospace; font-size:0.72rem; color:var(--muted); margin:14px 0 6px; }
+  .rnd-row b { color:var(--accent); font-weight:400; font-size:0.8rem; }
+  .dual { position:relative; height:26px; }
+  .dual-track { position:absolute; top:11px; left:0; right:0; height:4px; border-radius:2px; background:var(--border); }
+  .dual-fill { position:absolute; top:11px; height:4px; border-radius:2px; background:linear-gradient(90deg,var(--accent2),var(--accent)); }
+  .dual input { position:absolute; top:0; left:0; width:100%; height:26px; margin:0; background:none; pointer-events:none; -webkit-appearance:none; appearance:none; }
+  .dual input:focus-visible { outline:none; }
+  .dual input::-webkit-slider-thumb { pointer-events:auto; -webkit-appearance:none; width:22px; height:22px; border-radius:50%; background:var(--surface); border:2px solid var(--accent); cursor:pointer; box-shadow:0 0 8px var(--glow); }
+  .dual input::-moz-range-thumb { pointer-events:auto; width:22px; height:22px; border-radius:50%; background:var(--surface); border:2px solid var(--accent); cursor:pointer; }
+  .dual input::-moz-range-track { background:none; }
+  .dual input:focus-visible::-webkit-slider-thumb { border-color:var(--success); }
+
+  /* Breitbild: feste Spalten, damit die Anordnung planbar ist */
+  #app { width: 100%; max-width: 520px; }
+  .col { display: flex; flex-direction: column; }
+  @media (min-width: 900px) {
+    body { padding: 24px 28px calc(24px + env(safe-area-inset-bottom)); }
+    #app { max-width: 1080px; display: flex; gap: 18px; align-items: flex-start; }
+    .col { flex: 1 1 0; min-width: 0; }
+    .card { max-width: none; width: 100%; }
+  }
+  @media (min-width: 1500px) { #app { max-width: 1640px; } }
+  @media (min-width: 2100px) { #app { max-width: 2200px; } }
+  /* Klappbare Karten */
+  .card-title.foldable { display:flex; align-items:center; justify-content:space-between; cursor:pointer; margin-bottom:12px; padding:2px 0; -webkit-user-select:none; user-select:none; }
+  .card-title.foldable:hover { color:var(--accent); }
+  .card-title .chev { transition:transform .2s; font-size:0.9rem; }
+  .card.folded .card-title { margin-bottom:0; }
+  .card.folded .card-title .chev { transform:rotate(-90deg); }
+  .card.folded .card-body { display:none; }
+  .card.folded { padding-bottom:14px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div style="display:flex;align-items:center;justify-content:center;position:relative;margin-bottom:4px;">
+    <h1>◈ HANDY CTRL</h1>
+    <button class="btn-theme" id="btnSimple" style="position:absolute;left:0;">◐ Einfach</button>
+    <button class="btn-theme" id="btnTheme" style="position:absolute;right:0;" aria-label="Design wechseln">🌙</button>
+  </div>
+  <p>Skript-Controller · The Handy API</p>
+</header>
+
+<div id="app">
+<!-- Verbindung -->
+<div class="card" id="connCard">
+  <div class="card-title">▸ Verbindung</div>
+  <div class="connection-row">
+    <input type="text" id="keyInput" placeholder="Connection Key eingeben…" autocomplete="off" spellcheck="false" />
+    <button class="btn-connect" id="btnConnect">Verbinden</button>
+  </div>
+  <div class="status-text">
+    <span class="status-dot" id="statusDot"></span>
+    <span id="statusText">Nicht verbunden</span>
+  </div>
+</div>
+
+<!-- Skripte -->
+<div class="card" id="scriptsCard">
+  <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">
+    <span>▸ Skripte</span>
+    <button id="btnRhythmBuilder" title="Baustein-Rhythmen" style="background:none;border:1px solid var(--border);border-radius:6px;color:var(--muted);cursor:pointer;padding:2px 7px;font-size:0.85rem;">⚙</button>
+  </div>
+  <div class="scripts-grid" id="scriptsGrid"></div>
+</div>
+
+<!-- Rhythmus-Baukasten (Sonderfunktion, nicht Teil der normalen Skript-Uebersicht) -->
+<div id="rhythmBuilderOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:50;align-items:flex-start;justify-content:center;overflow-y:auto;padding:24px 16px;">
+  <div class="card" style="max-width:480px;width:100%;margin:0;">
+    <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">
+      <span>▸ Baustein-Rhythmus</span>
+      <button id="btnRhythmClose" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:1.1rem;">✕</button>
+    </div>
+
+    <div class="slider-row">
+      <span class="slider-label">Skript</span>
+      <select id="rhythmScriptSelect" style="flex:1;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 10px;color:var(--text);font-family:'Space Grotesk',sans-serif;"></select>
+    </div>
+
+    <div style="font-size:0.68rem;color:var(--muted);font-family:'Space Mono',monospace;margin:14px 0 8px;">▸ ZUGEWIESENE RHYTHMEN</div>
+    <div id="rhythmAssignedList" style="font-size:0.82rem;color:var(--muted);"></div>
+
+    <div style="font-size:0.68rem;color:var(--muted);font-family:'Space Mono',monospace;margin:16px 0 8px;">▸ NEUEN RHYTHMUS BAUEN</div>
+    <svg id="rhythmPreview" viewBox="0 0 300 80" style="width:100%;height:80px;background:var(--bg);border-radius:8px;display:block;"></svg>
+    <div id="rhythmSteps" style="margin-top:10px;"></div>
+    <button id="btnRhythmAddStep" style="width:100%;margin-top:6px;background:var(--bg);border:1px dashed var(--border);border-radius:10px;padding:8px;color:var(--muted);font-family:'Space Grotesk',sans-serif;font-size:0.82rem;cursor:pointer;">+ Baustein</button>
+
+    <div class="connection-row" style="margin-top:14px;">
+      <input type="text" id="rhythmName" placeholder="Name (z.B. „Meins 1“)" />
+    </div>
+    <button id="btnRhythmSave" class="btn-connect" style="width:100%;margin-top:10px;padding:10px;">Hinzufügen zu Skript</button>
+  </div>
+</div>
+
+
+<!-- Steuerung -->
+<div class="card" id="liveCard">
+  <div class="card-title">▸ Steuerung</div>
+
+  <div style="display:flex;gap:8px;margin-bottom:16px;">
+    <button class="btn-big" id="btnSimpleStart">▶ Start</button>
+    <button class="btn-big stop" id="btnStop" disabled>⏹ Stop</button>
+    <button class="btn-big" id="btnOhGott" disabled style="border-color:var(--accent2);color:var(--accent2);background:rgba(129,140,248,0.12);">💦 Oh Gott</button>
+  </div>
+
+  <div style="display:flex;gap:8px;margin-bottom:16px;">
+    <select id="quickPauseDur"></select>
+    <button class="btn-big" id="btnQuickPause" disabled style="flex:1;border-color:var(--accent2);color:var(--accent2);background:rgba(129,140,248,0.1);">⏸ Pause</button>
+  </div>
+
+  <div class="simple-wrap">
+    <div class="stroke-track" id="strokeTrack">
+      <div class="stroke-zone" id="strokeZone"></div>
+      <div class="stroke-active" id="strokeActive"></div>
+      <div class="stroke-marker" id="strokeMarker"></div>
+      <div class="stroke-handle" id="strokeHandleTop" role="slider" aria-label="Oberer Umkehrpunkt"></div>
+      <div class="stroke-handle bot" id="strokeHandleBot" role="slider" aria-label="Unterer Umkehrpunkt"></div>
+    </div>
+    <div class="stroke-side">
+      <div>
+        <div class="stroke-read"><span>Oben</span><b id="strokeTopVal">95%</b></div>
+        <div class="stroke-read" style="margin-top:5px"><span>Unten</span><b id="strokeBotVal">5%</b></div>
+        <div class="stroke-read" style="margin-top:5px"><span>Hub</span><b id="strokeRangeVal">90%</b></div>
+        <div class="stroke-read" style="margin-top:5px"><span>Tempo (gesch.)</span><b id="strokesPerMin">–</b></div>
+      </div>
+      <canvas id="strokeGraph" style="width:100%;height:120px;display:block;border-radius:8px;background:var(--bg);margin-top:10px;"></canvas>
+    </div>
+  </div>
+
+  <div class="slider-row" style="margin-top:18px">
+    <span class="slider-label">Min Speed</span>
+    <input type="range" id="speedMinSlider" min="0" max="95" value="15" disabled />
+    <span class="slider-val" id="speedMinVal">15%</span>
+  </div>
+  <div class="slider-row">
+    <span class="slider-label">Max Speed</span>
+    <input type="range" id="speedSlider" min="1" max="100" value="50" disabled />
+    <span class="slider-val" id="speedVal">50%</span>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:4px;margin-bottom:12px;">
+    <button id="btnScriptStandard" class="btn-auto active-medium" style="flex:1;">Standard</button>
+    <button id="btnScriptRandom" class="btn-auto" style="flex:1;">🎲 Zufall</button>
+    <button id="btnScriptUltra" class="btn-auto" style="flex:1;">⚡ Ultra</button>
+  </div>
+  <div class="slider-row">
+    <span class="slider-label">Min. Hub</span>
+    <input type="range" id="minHubSlider" min="2.0" max="7.0" value="2.0" step="0.5" />
+    <span class="slider-val" id="minHubVal">2.0 cm</span>
+  </div>
+  <div class="slider-row">
+    <span class="slider-label">Rhythmus</span>
+    <input type="range" id="segDurSlider" min="1" max="20" value="2.5" step="0.5" />
+    <span class="slider-val" id="segDurVal">2.5s</span>
+  </div>
+
+  <div style="display:flex;gap:8px;margin-bottom:8px;">
+    <button id="btnAutoSoft" class="btn-auto" data-level="soft">🌊 Soft</button>
+    <button id="btnAutoMedium" class="btn-auto" data-level="medium">⚡ Mittel</button>
+    <button id="btnAutoNomercy" class="btn-auto" data-level="nomercy">💀 No Mercy</button>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
+    <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:0.82rem;color:var(--muted);">
+      <input type="checkbox" id="manualLock" style="width:15px;height:15px;accent-color:var(--accent2);" />
+      <span>Manuell sperren</span>
+    </label>
+    <span id="manualLockLabel" style="font-size:0.7rem;color:var(--accent2);font-family:'Space Mono',monospace;display:none;">▸ GESPERRT</span>
+  </div>
+
+  <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+  <div class="progress-info">
+    <span class="active-label" id="activeScript">Kein Skript aktiv</span>
+    <span id="progressText">–</span>
+  </div>
+  <div class="claude-box" id="claudeComment">Wähle ein Skript und verbinde dein Gerät.</div>
+  <div class="timer-inline" id="timerInline"></div>
+  <div class="phase-inline" id="phaseInline"></div>
+  <button class="btn-skip" id="btnSkip">⏭ Skript/Phase überspringen</button>
+
+  <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
+    <div style="font-size:0.7rem;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:8px;">▸ KI-KOMMENTARE</div>
+    <div style="display:flex;gap:8px;margin-bottom:10px;">
+      <button id="charZaertlich" class="btn-auto" data-char="zaertlich">🌸 Zärtlich</button>
+      <button id="charDominant"  class="btn-auto" data-char="dominant">👑 Dominant</button>
+      <button id="charDirty"     class="btn-auto" data-char="dirty">🔥 Dirty</button>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:0.82rem;color:var(--muted);">
+        <input type="checkbox" id="aiEnabled" style="width:15px;height:15px;accent-color:var(--success);" />
+        <span>KI generiert live neue Texte</span>
+      </label>
+      <span id="aiStatus" style="font-size:0.7rem;color:var(--muted);font-family:'Space Mono',monospace;">AUS</span>
+    </div>
+  </div>
+</div>
+
+<!-- Pause (automatisch, alle Skripte) -->
+<div class="card" id="pauseCard">
+  <div class="card-title">▸ Pause (automatisch)</div>
+  <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:8px;">
+    <input type="checkbox" id="pauseActive" style="width:18px;height:18px;accent-color:var(--accent2);" />
+    <span style="font-weight:600;">Pause aktiv</span>
+  </label>
+  <div id="pauseStatus" style="font-size:0.72rem;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:16px;min-height:1em;"></div>
+
+  <div style="font-size:0.68rem;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:8px;">▸ DAUER JE PAUSE</div>
+  <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:0.78rem;color:var(--muted);margin-bottom:10px;">
+    <input type="checkbox" id="pauseDurRandom" style="width:14px;height:14px;accent-color:var(--accent);" />
+    <span>🎲 Zufällig (Bereich statt fester Dauer)</span>
+  </label>
+  <div id="pauseDurFixedRow">
+    <div class="slider-row" style="margin-bottom:16px;">
+      <span class="slider-label">Dauer</span>
+      <select id="pauseDur"></select>
+    </div>
+  </div>
+  <div id="pauseDurRandomRow" style="display:none">
+    <div class="slider-row">
+      <span class="slider-label">Dauer min</span>
+      <input type="range" id="pauseDurMin" min="1" max="30" value="2" />
+      <span class="slider-val" id="pauseDurMinVal">2s</span>
+    </div>
+    <div class="slider-row" style="margin-bottom:16px;">
+      <span class="slider-label">Dauer max</span>
+      <input type="range" id="pauseDurMax" min="1" max="60" value="6" />
+      <span class="slider-val" id="pauseDurMaxVal">6s</span>
+    </div>
+  </div>
+
+  <div style="font-size:0.68rem;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:8px;">▸ ABSTAND ZWISCHEN PAUSEN</div>
+  <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:0.78rem;color:var(--muted);margin-bottom:10px;">
+    <input type="checkbox" id="pauseIvlRandom" style="width:14px;height:14px;accent-color:var(--accent);" />
+    <span>🎲 Zufällig (Bereich statt festem Abstand)</span>
+  </label>
+  <div id="pauseIvlFixedRow">
+    <div class="slider-row">
+      <span class="slider-label">Abstand</span>
+      <select id="pauseIvl"></select>
+    </div>
+  </div>
+  <div id="pauseIvlRandomRow" style="display:none">
+    <div class="slider-row">
+      <span class="slider-label">Abstand min</span>
+      <input type="range" id="pauseIvlMin" min="1" max="9" value="3" />
+      <span class="slider-val" id="pauseIvlMinVal">3s</span>
+    </div>
+    <div class="slider-row">
+      <span class="slider-label">Abstand max</span>
+      <input type="range" id="pauseIvlMax" min="2" max="10" value="7" />
+      <span class="slider-val" id="pauseIvlMaxVal">7s</span>
+    </div>
+  </div>
+</div>
+
+<!-- Edging Top: Volltreffer-Intervall -->
+<div class="card" id="edgingTopCard" style="display:none">
+  <div class="card-title">▸ Volltreffer-Intervall (Edging Top)</div>
+  <div class="slider-row">
+    <span class="slider-label">Min</span>
+    <input type="range" id="etIntervalMin" min="5" max="55" value="15" />
+    <span class="slider-val" id="etIntervalMinVal">15s</span>
+  </div>
+  <div class="slider-row">
+    <span class="slider-label">Max</span>
+    <input type="range" id="etIntervalMax" min="6" max="60" value="20" />
+    <span class="slider-val" id="etIntervalMaxVal">20s</span>
+  </div>
+  <div style="position:relative;height:22px;background:var(--bg);border-radius:8px;margin-top:6px;overflow:hidden;">
+    <div id="etIntervalBar" style="position:absolute;top:0;bottom:0;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:8px;"></div>
+  </div>
+  <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:0.65rem;color:var(--muted);font-family:'Space Mono',monospace;">
+    <span>0s</span><span>60s</span>
+  </div>
+</div>
+
+<div class="card" id="deepSeedingCard" style="display:none">
+  <div class="card-title">▸ Volltreffer-Intervall (Deep Seeding)</div>
+  <div class="slider-row">
+    <span class="slider-label">Min</span>
+    <input type="range" id="dsIntervalMin" min="5" max="55" value="15" />
+    <span class="slider-val" id="dsIntervalMinVal">15s</span>
+  </div>
+  <div class="slider-row">
+    <span class="slider-label">Max</span>
+    <input type="range" id="dsIntervalMax" min="6" max="60" value="20" />
+    <span class="slider-val" id="dsIntervalMaxVal">20s</span>
+  </div>
+  <div style="position:relative;height:22px;background:var(--bg);border-radius:8px;margin-top:6px;overflow:hidden;">
+    <div id="dsIntervalBar" style="position:absolute;top:0;bottom:0;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:8px;"></div>
+  </div>
+  <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:0.65rem;color:var(--muted);font-family:'Space Mono',monospace;">
+    <span>0s</span><span>60s</span>
+  </div>
+</div>
+
+<div class="card" id="squatRideCard" style="display:none">
+  <div class="card-title">▸ Volltreffer-Intervall (Squat Ride)</div>
+  <div class="slider-row">
+    <span class="slider-label">Min</span>
+    <input type="range" id="srIntervalMin" min="5" max="55" value="15" />
+    <span class="slider-val" id="srIntervalMinVal">15s</span>
+  </div>
+  <div class="slider-row">
+    <span class="slider-label">Max</span>
+    <input type="range" id="srIntervalMax" min="6" max="60" value="20" />
+    <span class="slider-val" id="srIntervalMaxVal">20s</span>
+  </div>
+  <div style="position:relative;height:22px;background:var(--bg);border-radius:8px;margin-top:6px;overflow:hidden;">
+    <div id="srIntervalBar" style="position:absolute;top:0;bottom:0;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:8px;"></div>
+  </div>
+  <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:0.65rem;color:var(--muted);font-family:'Space Mono',monospace;">
+    <span>0s</span><span>60s</span>
+  </div>
+</div>
+
+<!-- Oh Gott -->
+<div class="card" id="ohGottCard" style="display:none;">
+  <div class="card-title">💦 Oh Gott – Einstellungen</div>
+  <div class="slider-row">
+    <span class="slider-label">Tiefe (min)</span>
+    <input type="range" id="ogDepthMin" min="0" max="90" value="0" />
+    <span class="slider-val" id="ogDepthMinVal">0%</span>
+  </div>
+  <div class="slider-row">
+    <span class="slider-label">Tiefe (max)</span>
+    <input type="range" id="ogDepthMax" min="10" max="100" value="100" />
+    <span class="slider-val" id="ogDepthMaxVal">100%</span>
+  </div>
+  <div class="slider-row" style="margin-top:4px;">
+    <span class="slider-label">Pause</span>
+    <input type="range" id="ogPause" min="0" max="8" value="0" step="1" />
+    <span class="slider-val" id="ogPauseVal">Aus</span>
+  </div>
+  <div class="pause-btns" style="margin-top:6px;">
+    <button class="btn-pause-quick" data-ogpause="0">Aus</button>
+    <button class="btn-pause-quick" data-ogpause="2">2s</button>
+    <button class="btn-pause-quick" data-ogpause="4">4s</button>
+    <button class="btn-pause-quick" data-ogpause="6">6s</button>
+  </div>
+</div>
+
+<!-- Modi -->
+<div class="card" id="modesCard">
+  <div class="card-title">▸ Modi</div>
+  <div class="feature-grid">
+    <button class="btn-feature" id="btnChallenge" disabled>
+      <span class="f-icon">🏆</span><span class="f-name">Ausdauer</span><span class="f-desc">Wie lange hältst du durch?</span>
+    </button>
+    <button class="btn-feature" id="btnRandom" disabled>
+      <span class="f-icon">🎲</span><span class="f-name">Zufall</span><span class="f-desc">Skript wechselt zufällig</span>
+    </button>
+    <button class="btn-feature" id="btnTimer" disabled>
+      <span class="f-icon">⏱</span><span class="f-name">Timer</span><span class="f-desc">Edging-Zyklus</span>
+    </button>
+    <button class="btn-feature" id="btnCountdown" disabled>
+      <span class="f-icon">🚀</span><span class="f-name">Countdown</span><span class="f-desc">Aufbau bis zum Ziel</span>
+    </button>
+  </div>
+  <div id="countdownPicker" style="display:none;margin-top:4px;">
+    <div style="font-size:0.72rem;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:8px;">DAUER WÄHLEN</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn-pause-quick" style="flex:1" data-cd="5">5 min</button>
+      <button class="btn-pause-quick" style="flex:1" data-cd="10">10 min</button>
+      <button class="btn-pause-quick" style="flex:1" data-cd="15">15 min</button>
+      <button class="btn-pause-quick" style="flex:1" data-cd="20">20 min</button>
+    </div>
+  </div>
+  <div style="margin-top:10px;font-family:'Space Mono',monospace;font-size:0.72rem;color:var(--muted)" id="challengeScore"></div>
+  <div id="challengeRecords" style="margin-top:8px;display:none;">
+    <div style="font-size:0.65rem;color:var(--muted);letter-spacing:0.1em;margin-bottom:6px;">BESTENLISTE</div>
+    <div id="challengeRecordList" style="font-family:'Space Mono',monospace;font-size:0.72rem;line-height:1.8;"></div>
+  </div>
+</div>
+
+<!-- Happy End -->
+<div class="card" id="happyEndCard">
+  <div class="card-title">▸ Und jetzt?</div>
+  <p style="font-size:0.82rem;color:var(--muted);margin-bottom:14px;text-align:center;">Du hast es bis zum Ende geschafft…</p>
+  <button class="btn-happy" id="btnHappyCome" style="background:rgba(248,113,113,0.15);border:2px solid var(--danger);color:var(--danger);font-size:1.05rem;">💥 Ich komme!!</button>
+  <button class="btn-happy" id="btnHappyMore" style="background:rgba(192,132,252,0.15);border:2px solid var(--accent);color:var(--accent);font-size:1.05rem;">🔁 Hör nicht auf!!</button>
+</div>
+
+<!-- Statistiken -->
+<div class="card" id="statsCard">
+  <div class="card-title">▸ Statistiken</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px;">
+    <div class="stat-box"><div class="stat-val" id="statSessionTime">00:00</div><div class="stat-lbl">DIESE SESSION</div></div>
+    <div class="stat-box"><div class="stat-val" id="statTime">00:00</div><div class="stat-lbl">GESAMTZEIT</div></div>
+    <div class="stat-box"><div class="stat-val" id="statOrgasms">0</div><div class="stat-lbl">ORGASMEN</div></div>
+    <div class="stat-box"><div class="stat-val" id="statAvgSpeed">–</div><div class="stat-lbl">Ø SPEED</div></div>
+  </div>
+  <div style="font-size:0.7rem;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:8px;">VERLAUF · <span id="statTopScript">–</span></div>
+  <canvas id="sessionGraph" style="width:100%;height:80px;border-radius:8px;background:var(--bg);display:block;"></canvas>
+  <div style="display:flex;justify-content:space-between;margin-top:6px;">
+    <span style="font-size:0.65rem;color:var(--accent2);">── Speed</span>
+    <span style="font-size:0.65rem;color:var(--success);">── Tiefe</span>
+  </div>
+  <button id="btnResetStats" style="margin-top:10px;width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px;color:var(--muted);font-family:'Space Grotesk',sans-serif;font-size:0.78rem;cursor:pointer;">↺ Statistiken zurücksetzen</button>
+</div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// HANDY CTRL – v2 mit v3-fähiger Abstraktionsschicht
+// ═══════════════════════════════════════════════════════════
+'use strict';
+
+const CFG = {
+  PROXY: 'https://handy-proxy.stuerztobias.workers.dev',
+  AI_ENDPOINT: '/ai',        // muss im Worker angelegt werden (siehe README)
+  API: 'v2',                 // 'v2' | 'v3'  ← einziger Schalter für den Umstieg
+  MAX_CMD_PER_SEC: 3,        // v3-Limit ist 240/min = 4/s. Wir bleiben drunter.
+  SLIDER_DEBOUNCE: 120,
+  MIN_SPEED_GAP: 5,
+  MIN_DEPTH_GAP: 10,
+  COMMENT_MS: 7000,
+  AI_MS: [10000, 16000],
+  HEALTH_MS: 15000,
+  DEFAULT_DEPTH_VAR: 15,     // Tiefen-Jitter auch ohne aktiven Auto-Modus (in % des Fensters)
+};
+
+// ── Protokoll-Adapter ──────────────────────────────────────
+// Die einzige Stelle, die v2 von v3 unterscheidet. Alles darüber
+// rechnet in Prozent (0–100); die Umrechnung passiert hier.
+const PROTO = {
+  v2: {
+    modeHamp: 2,
+    velocity: (pct) => ['/hamp/velocity', { velocity: Math.round(pct) }],
+    stroke:   (min, max) => ['/slide', { min: Math.round(min), max: Math.round(max) }],
+    start:    () => ['/hamp/start', {}],
+    stop:     () => ['/hamp/stop', {}],
+    mode:     (m) => ['/mode', { mode: m }],
+    // v2 antwortet flach; ein Fehler ist ein HTTP-Fehler.
+    unwrap:   (json) => ({ result: json, error: null }),
+  },
+  v3: {
+    modeHamp: 0,
+    velocity: (pct) => ['/hamp/velocity', { velocity: +(pct / 100).toFixed(3) }],
+    stroke:   (min, max) => ['/hamp/stroke', { min: +(min / 100).toFixed(3), max: +(max / 100).toFixed(3) }],
+    start:    () => ['/hamp/start', {}],
+    stop:     () => ['/hamp/stop', {}],
+    mode:     (m) => ['/mode', { mode: m }],
+    // v3 kapselt in { result, error } – ein 200er kann trotzdem ein Fehler sein.
+    unwrap:   (json) => ({ result: json && json.result, error: (json && json.error) || null }),
+  },
+};
+const P = () => PROTO[CFG.API];
+
+// ── Zustand ────────────────────────────────────────────────
+// Einzige Quelle der Wahrheit. Die Slider sind nur noch Anzeige.
+const S = {
+  conn:  { key: '', connected: false, status: '', text: 'Nicht verbunden' },
+  play:  { active: false, scriptId: null, ohGott: false, startedAt: null },
+  ctrl:  { speed: 50, speedMin: 15, depthMin: 5, depthMax: 95, step: 10, minHub: 2.0, userTouchedSpeed: false, mode: 'standard' },
+  og:    { dMin: 0, dMax: 100, pause: 0 },
+  manualPause: { active: false },   // interner Engine-Zustand: Geraet gerade angehalten?
+  pause: {                          // Nutzer-Einstellungen fuer den automatischen Pause-Modus
+    active: false,
+    durRandom: false, dur: 3, durMin: 2, durMax: 6,
+    ivlRandom: false, ivl: 5, ivlMin: 3, ivlMax: 7,
+  },
+  edgingTop: { intervalMin: 15, intervalMax: 20, mode: 'standard' },
+  deepSeedingInterval: { intervalMin: 15, intervalMax: 20 },
+  squatRideInterval: { intervalMin: 15, intervalMax: 20 },
+  rhythm: { segDur: 2.5 },          // skriptuebergreifend: Ziel-Laenge eines Verhaltensabschnitts (Sek.)
+  customRhythms: {},                // { scriptId: [ {id, name, steps:[0-100,...]} ] } – aus dem Baukasten, persistiert
+  auto:  { level: null, manual: false, locked: false, resumeTimer: null },
+  modes: { random: false, timer: false, countdown: false, challenge: false },
+  ai:    { on: false, character: 'dominant', escalation: 0 },
+  ui:    { light: false, progress: 0 },
+  live:  { min: 5, max: 95, speed: 50, hist: [] },
+  pattern: null,
+};
+
+// ── Speicher (schreibsicher) ───────────────────────────────
+const Store = {
+  get(k, fb) { try { const v = localStorage.getItem(k); return v === null ? fb : JSON.parse(v); } catch { return fb; } },
+  set(k, v)  { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* Quota / privater Modus */ } },
+  del(k)     { try { localStorage.removeItem(k); } catch (e) {} },
+};
+
+// ── DOM-Referenzen (einmal auflösen) ───────────────────────
+const EL = {};
+function cacheEls() {
+  document.querySelectorAll('[id]').forEach(el => { EL[el.id] = el; });
+}
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const rnd = (a, b) => a + Math.random() * (b - a);
+const delay = ms => new Promise(r => setTimeout(r, ms));
+const fmt = s => { s = Math.max(0, Math.round(s)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+
+// Grenzen koppeln, damit min/max sich nie überholen
+function normalizeCtrl() {
+  const c = S.ctrl;
+  c.speed = clamp(c.speed, 1, 100);
+  c.speedMin = clamp(c.speedMin, 0, Math.max(0, c.speed - CFG.MIN_SPEED_GAP));
+  c.depthMax = clamp(c.depthMax, 10, 100);
+  c.depthMin = clamp(c.depthMin, 0, c.depthMax - CFG.MIN_DEPTH_GAP);
+  c.minHub = clamp(c.minHub, 2.0, 7.0);
+  S.og.dMax = clamp(S.og.dMax, 10, 100);
+  S.og.dMin = clamp(S.og.dMin, 0, S.og.dMax - CFG.MIN_DEPTH_GAP);
+  const et = S.edgingTop;
+  et.intervalMin = clamp(et.intervalMin, 5, 55);
+  et.intervalMax = clamp(et.intervalMax, et.intervalMin + 1, 60);
+  const ds = S.deepSeedingInterval;
+  ds.intervalMin = clamp(ds.intervalMin, 5, 55);
+  ds.intervalMax = clamp(ds.intervalMax, ds.intervalMin + 1, 60);
+  const sr = S.squatRideInterval;
+  sr.intervalMin = clamp(sr.intervalMin, 5, 55);
+  sr.intervalMax = clamp(sr.intervalMax, sr.intervalMin + 1, 60);
+  const p = S.pause;
+  p.dur = clamp(p.dur, 1, 3600);
+  p.durMin = clamp(p.durMin, 1, 3600);
+  p.durMax = clamp(p.durMax, p.durMin + 1, 3600);
+  p.ivl = clamp(p.ivl, 1, 3600);
+  p.ivlMin = clamp(p.ivlMin, 1, 3600);
+  p.ivlMax = clamp(p.ivlMax, p.ivlMin + 1, 3600);
+  S.rhythm.segDur = clamp(S.rhythm.segDur, 1, 20);
+}
+
+// ── Anzeige aus dem Zustand erzeugen ───────────────────────
+// Gemeinsame Anzeige-Logik fuer alle "Volltreffer-Intervall"-Karten
+// (Edging Top, Deep Seeding, Squat Ride, ...) – Slider, Zahl und Balken.
+function renderIntervalCard(prefix, state) {
+  const scale = 60;
+  EL[prefix + 'IntervalMin'].value = state.intervalMin;
+  EL[prefix + 'IntervalMinVal'].textContent = state.intervalMin + 's';
+  EL[prefix + 'IntervalMax'].value = state.intervalMax;
+  EL[prefix + 'IntervalMaxVal'].textContent = state.intervalMax + 's';
+  EL[prefix + 'IntervalBar'].style.left = (state.intervalMin / scale * 100) + '%';
+  EL[prefix + 'IntervalBar'].style.width = ((state.intervalMax - state.intervalMin) / scale * 100) + '%';
+}
+
+function render() {
+  normalizeCtrl();
+  const c = S.ctrl, on = S.play.active;
+  EL.speedSlider.value = c.speed;        EL.speedVal.textContent = Math.round(c.speed) + '%';
+  EL.speedMinSlider.value = c.speedMin;  EL.speedMinVal.textContent = Math.round(c.speedMin) + '%';
+  EL.minHubSlider.value = c.minHub;      EL.minHubVal.textContent = (+c.minHub).toFixed(1) + ' cm';
+  EL.segDurSlider.value = S.rhythm.segDur;  EL.segDurVal.textContent = S.rhythm.segDur + 's';
+  EL.ogDepthMin.value = S.og.dMin;       EL.ogDepthMinVal.textContent = S.og.dMin + '%';
+  EL.ogDepthMax.value = S.og.dMax;       EL.ogDepthMaxVal.textContent = S.og.dMax + '%';
+  EL.ogPause.value = S.og.pause;         EL.ogPauseVal.textContent = S.og.pause === 0 ? 'Aus' : S.og.pause + 's';
+  EL.etIntervalMin.value = S.edgingTop.intervalMin;  EL.etIntervalMinVal.textContent = S.edgingTop.intervalMin + 's';
+  EL.etIntervalMax.value = S.edgingTop.intervalMax;  EL.etIntervalMaxVal.textContent = S.edgingTop.intervalMax + 's';
+  const etScale = 60;
+  EL.etIntervalBar.style.left = (S.edgingTop.intervalMin / etScale * 100) + '%';
+  EL.etIntervalBar.style.width = ((S.edgingTop.intervalMax - S.edgingTop.intervalMin) / etScale * 100) + '%';
+  renderIntervalCard('ds', S.deepSeedingInterval);
+  renderIntervalCard('sr', S.squatRideInterval);
+
+  // Pause (automatisch)
+  const p = S.pause;
+  EL.pauseActive.checked = p.active;
+  EL.pauseDurRandom.checked = p.durRandom;
+  EL.pauseDur.value = p.dur;
+  EL.pauseDurMin.value = p.durMin;   EL.pauseDurMinVal.textContent = p.durMin + 's';
+  EL.pauseDurMax.value = p.durMax;   EL.pauseDurMaxVal.textContent = p.durMax + 's';
+  EL.pauseDurFixedRow.style.display = p.durRandom ? 'none' : 'block';
+  EL.pauseDurRandomRow.style.display = p.durRandom ? 'block' : 'none';
+  EL.pauseIvlRandom.checked = p.ivlRandom;
+  EL.pauseIvl.value = p.ivl;
+  EL.pauseIvlMin.value = p.ivlMin;   EL.pauseIvlMinVal.textContent = p.ivlMin + 's';
+  EL.pauseIvlMax.value = p.ivlMax;   EL.pauseIvlMaxVal.textContent = p.ivlMax + 's';
+  EL.pauseIvlFixedRow.style.display = p.ivlRandom ? 'none' : 'block';
+  EL.pauseIvlRandomRow.style.display = p.ivlRandom ? 'block' : 'none';
+  EL.btnQuickPause.disabled = !on;
+
+
+  ['speedSlider','speedMinSlider'].forEach(id => { if (EL[id]) EL[id].disabled = !on; });
+  EL.btnStop.disabled = !on;
+
+  // Auto-Level
+  ['btnAutoSoft','btnAutoMedium','btnAutoNomercy'].forEach(id =>
+    EL[id].classList.remove('active-soft','active-medium','active-nomercy'));
+  if (S.auto.level) {
+    const map = { soft:['btnAutoSoft','active-soft'], medium:['btnAutoMedium','active-medium'], nomercy:['btnAutoNomercy','active-nomercy'] };
+    const [btn, cls] = map[S.auto.level];
+    EL[btn].classList.add(cls);
+  }
+  EL.manualLock.checked = S.auto.locked;
+  EL.manualLockLabel.style.display = S.auto.locked ? 'inline' : 'none';
+
+  // Modi
+  EL.btnChallenge.classList.toggle('active', S.modes.challenge);
+  EL.btnRandom.classList.toggle('active', S.modes.random);
+  EL.btnTimer.classList.toggle('active', S.modes.timer);
+  EL.btnCountdown.classList.toggle('active', S.modes.countdown);
+
+  // Verbindung
+  EL.statusDot.className = 'status-dot ' + S.conn.status;
+  EL.statusText.textContent = S.conn.text;
+
+  // Skript
+  document.querySelectorAll('.script-btn').forEach(b => b.classList.remove('active'));
+  if (S.play.scriptId && EL['btn_' + S.play.scriptId]) EL['btn_' + S.play.scriptId].classList.add('active');
+  EL.liveCard.classList.toggle('running', on);
+  EL.activeScript.classList.toggle('running', on);
+  EL.pauseCard.style.display = 'block';
+      // Skript Modus Buttons (Standard, Zufall, Ultra) direkt unter Speed
+  ['btnScriptStandard','btnScriptRandom','btnScriptUltra'].forEach(id => {
+    if (EL[id]) EL[id].classList.remove('active-medium','active-soft','active-nomercy');
+  });
+  if (S.ctrl.mode === 'ultra' && EL.btnScriptUltra) EL.btnScriptUltra.classList.add('active-nomercy');
+  else if (S.ctrl.mode === 'random' && EL.btnScriptRandom) EL.btnScriptRandom.classList.add('active-soft');
+  else if (EL.btnScriptStandard) EL.btnScriptStandard.classList.add('active-medium');
+
+  EL.edgingTopCard.style.display = (S.play.scriptId === 'edging_top') ? 'block' : 'none';
+  EL.deepSeedingCard.style.display = (S.play.scriptId === 'deep_seeding') ? 'block' : 'none';
+  EL.squatRideCard.style.display = (S.play.scriptId === 'squat_ride') ? 'block' : 'none';
+  EL.ohGottCard.style.display = S.play.ohGott ? 'block' : 'none';
+  EL.btnSkip.style.display = on ? 'block' : 'none';
+
+  // KI
+  EL.aiEnabled.checked = S.ai.on;
+  EL.aiStatus.textContent = S.ai.on ? 'AN' : 'AUS';
+  EL.aiStatus.style.color = S.ai.on ? 'var(--success)' : 'var(--muted)';
+  ['charZaertlich','charDominant','charDirty'].forEach(id =>
+    EL[id].classList.remove('active-soft','active-medium','active-nomercy'));
+  if (typeof Stroke !== 'undefined' && Stroke.el && !Stroke.dragging) Stroke.draw();
+
+  const charMap = { zaertlich:['charZaertlich','active-soft'], dominant:['charDominant','active-medium'], dirty:['charDirty','active-nomercy'] };
+  const cm = charMap[S.ai.character];
+  if (cm && EL[cm[0]]) EL[cm[0]].classList.add(cm[1]);
+}
+
+function setStatus(text, status) { S.conn.text = text; S.conn.status = status || ''; render(); }
+
+let toastTimer = null;
+function toast(msg) {
+  EL.toast.textContent = msg;
+  EL.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => EL.toast.classList.remove('show'), 3500);
+}
+
+// ═══════════════════════════════════════════════════════════
+// API + FEHLERKLASSEN
+// ═══════════════════════════════════════════════════════════
+const Net = {
+  rateRemaining: null,
+  rateReset: null,
+  failStreak: 0,
+};
+
+// Wirft nie – liefert { ok, result, error }.
+async function api(endpoint, method = 'GET', body = null) {
+  if (!S.conn.key) return { ok: false, error: { kind: 'nokey', message: 'Kein Connection Key' } };
+  const opts = { method, headers: { 'X-Connection-Key': S.conn.key, 'Content-Type': 'application/json' } };
+  if (body) opts.body = JSON.stringify(body);
+
+  let r;
+  try {
+    r = await fetch(CFG.PROXY + endpoint, opts);
+  } catch (e) {
+    Net.failStreak++;
+    onDeviceTrouble({ kind: 'network', message: 'Keine Verbindung zum Proxy' });
+    return { ok: false, error: { kind: 'network', message: String(e) } };
+  }
+
+  // Rate-Limit-Header live mitlesen.
+  // Achtung: v2 liefert hier einen Unix-Timestamp, v3 die Sekunden bis zum
+  // Reset. Wir normalisieren auf "Sekunden ab jetzt" und deckeln hart.
+  const rem = r.headers.get('X-RateLimit-Remaining');
+  if (rem !== null) {
+    Net.rateRemaining = parseInt(rem, 10);
+    const raw = parseInt(r.headers.get('X-RateLimit-Reset') || '5', 10);
+    let secs = raw;
+    if (raw > 1e12) secs = (raw - Date.now()) / 1000;        // ms-Timestamp
+    else if (raw > 1e8) secs = raw - Math.floor(Date.now() / 1000); // s-Timestamp
+    Net.rateReset = clamp(isFinite(secs) ? secs : 5, 1, 60);
+  }
+
+  let json = null;
+  try { const t = await r.text(); json = t ? JSON.parse(t) : null; } catch (e) { json = null; }
+
+  if (r.status === 401 || r.status === 403) {
+    Net.failStreak++;
+    onDeviceTrouble({ kind: 'auth', message: 'Key ungültig oder abgelehnt' });
+    return { ok: false, error: { kind: 'auth', message: 'unauthorized' } };
+  }
+  if (r.status === 404 || r.status === 503) {
+    Net.failStreak++;
+    onDeviceTrouble({ kind: 'offline', message: 'Gerät nicht erreichbar' });
+    return { ok: false, error: { kind: 'offline', status: r.status } };
+  }
+  if (r.status === 429) {
+    onDeviceTrouble({ kind: 'rate', message: 'Zu viele Befehle – gedrosselt' });
+    return { ok: false, error: { kind: 'rate', message: 'rate limited' } };
+  }
+  if (!r.ok) {
+    Net.failStreak++;
+    onDeviceTrouble({ kind: 'http', message: 'Server-Fehler ' + r.status });
+    return { ok: false, error: { kind: 'http', status: r.status } };
+  }
+
+  const { result, error } = P().unwrap(json);
+  if (error) {
+    // v3: 1001 = Gerät nicht verbunden, 1002 = Gerät antwortet nicht
+    const kind = error.code === 1001 ? 'offline' : error.code === 1002 ? 'timeout' : 'device';
+    Net.failStreak++;
+    onDeviceTrouble({ kind, message: error.message || 'Gerätefehler', connected: error.connected });
+    return { ok: false, error: { kind, ...error } };
+  }
+
+  Net.failStreak = 0;
+  if (S.conn.connected && S.conn.status !== 'connected') setStatus('Verbunden ✓', 'connected');
+  return { ok: true, result };
+}
+
+// Ein Fehler bleibt nicht mehr unsichtbar.
+function onDeviceTrouble(err) {
+  if (err.kind === 'auth') {
+    S.conn.connected = false;
+    setStatus('Key ungültig – neu verbinden', 'error');
+    Engine.stop(); Modes.stopAllModes();
+    toast('Verbindung abgelehnt. Bitte Key prüfen.');
+    return;
+  }
+  if (err.kind === 'offline' || (err.kind === 'network' && Net.failStreak >= 2)) {
+    S.conn.connected = false;
+    setStatus('Gerät offline', 'error');
+    Engine.stop();
+    toast('Gerät nicht erreichbar. Läuft es noch?');
+    return;
+  }
+  if (Net.failStreak >= 3) {
+    setStatus('Verbindung instabil', 'warn');
+  } else if (err.kind === 'rate') {
+    setStatus('Gedrosselt…', 'warn');
+  }
+}
+
+// Was das Gerät tatsächlich tun soll – Grundlage der Grafik.
+// Wird bei jedem gesendeten Befehl fortgeschrieben, nicht geraten.
+const HIST_MS = 30000;
+function recordLive() {
+  const now = Date.now();
+  const h = S.live.hist;
+  h.push({ t: now, min: S.live.min, max: S.live.max, v: S.live.speed });
+  while (h.length && now - h[0].t > HIST_MS) h.shift();
+}
+
+// ═══════════════════════════════════════════════════════════
+// COMMAND-QUEUE
+// Sammelt Befehle, verwirft überholte, sendet höchstens
+// MAX_CMD_PER_SEC. Das ersetzt das bisherige PUT-Bombardement.
+// ═══════════════════════════════════════════════════════════
+const Q = {
+  pending: new Map(),   // key -> [endpoint, body]
+  lastSent: new Map(),  // key -> serialisierter Body (Dedup)
+  running: false,
+  minGap: 1000 / CFG.MAX_CMD_PER_SEC,
+  lastAt: 0,
+
+  push(key, endpoint, body, { force = false } = {}) {
+    const sig = JSON.stringify(body);
+    if (!force && this.lastSent.get(key) === sig && !this.pending.has(key)) return; // identisch → nicht senden
+    this.pending.set(key, [endpoint, body, sig]);
+    this.kick();
+  },
+
+  kick() {
+    if (this.running) return;
+    this.running = true;
+    this.drain();
+  },
+
+  async drain() {
+    try {
+      while (this.pending.size) {
+        // Bei Drosselung: warten statt gegen die Wand fahren
+        if (Net.rateRemaining !== null && Net.rateRemaining <= 2) {
+          await delay(Math.min(5000, (Net.rateReset || 5) * 1000));
+          Net.rateRemaining = null;
+        }
+        const gap = Date.now() - this.lastAt;
+        if (gap < this.minGap) await delay(this.minGap - gap);
+
+        // Nach jedem await neu nachsehen: clear() kann dazwischengefunkt haben
+        const key = this.pending.keys().next().value;
+        if (key === undefined) continue;
+        const entry = this.pending.get(key);
+        this.pending.delete(key);
+        if (!entry) continue;
+
+        const [ep, body, sig] = entry;
+        this.lastAt = Date.now();
+        const res = await api(ep, 'PUT', body);
+        if (res.ok) this.lastSent.set(key, sig); else this.lastSent.delete(key);
+      }
+    } catch (e) {
+      console.error('[handy] Queue-Fehler:', e);
+    } finally {
+      // Muss immer zurückgesetzt werden, sonst sendet die Queue nie wieder.
+      this.running = false;
+      if (this.pending.size) this.kick();
+    }
+  },
+
+  clear() { this.pending.clear(); this.lastSent.clear(); },
+};
+
+// ═══════════════════════════════════════════════════════════
+// GERÄTE-SCHICHT
+// Über dieser Zeile rechnet alles in Prozent. Darunter das Protokoll.
+// ═══════════════════════════════════════════════════════════
+const Dev = {
+  running: false,   // läuft HAMP gerade wirklich?
+
+  setVelocity(pct) {
+    const v = clamp(Math.round(pct), 0, 100);
+    S.live.speed = v;
+    recordLive();
+    const [ep, body] = P().velocity(v);
+    Q.push('velocity', ep, body);
+  },
+
+  setStroke(min, max, { skipMinHub = false } = {}) {
+    let lo = clamp(Math.round(min), 0, 100);
+    let hi = clamp(Math.round(max), 0, 100);
+    // Durchsetzt an genau dieser einen Stelle, durch die JEDER Hub-Befehl
+    // laeuft – egal ob Choreo, Rhythmus-Jitter, manueller Slider-Zug oder
+    // Oh Gott. Die Skripte selbst wissen nichts davon und behalten ihre
+    // eigene zufaellige Logik; hier wird nur nachtraeglich sichergestellt,
+    // dass kein einzelner Hub kleiner als die eingestellte Mindestlaenge ist.
+    // Ausnahme: importierte Funscripts (skipMinHub) – deren Einzelschritte
+    // sind bewusst so klein wie in der Datei vorgegeben; eine Aufweitung
+    // wuerde jeden Schritt einzeln um seinen eigenen Mittelpunkt verzerren
+    // und die Original-Kurve durcheinanderbringen.
+    if (!skipMinHub) {
+      const minHubPct = (S.ctrl.minHub / 9.6) * 100;
+    const gap = Math.max(CFG.MIN_DEPTH_GAP, minHubPct);
+      if (hi - lo < gap) {
+        const mid = (lo + hi) / 2;
+        hi = clamp(mid + gap / 2, 0, 100);
+        lo = clamp(hi - gap, 0, 100);
+      }
+    }
+    S.live.min = lo; S.live.max = hi;
+    recordLive();
+    const [ep, body] = P().stroke(lo, hi);
+    Q.push('stroke', ep, body);
+    return { lo, hi };   // die tatsaechlich gesendeten (evtl. aufgeweiteten) Werte
+  },
+
+  // Startvorgang läuft bewusst an der Queue vorbei: er ist sequenziell
+  // und darf nicht mit laufenden Velocity-Updates verschränkt werden.
+  _starting: null,
+  async start(initial = null) {
+    if (this.running) return true;
+    // Zwei gleichzeitige Starts loeschten sich gegenseitig die Queue:
+    // der zweite Q.clear() verwarf die Befehle des ersten. Wer zu spaet
+    // kommt, haengt sich an den laufenden Start an.
+    if (this._starting) return this._starting;
+    this._starting = this._doStart(initial);
+    try { return await this._starting; } finally { this._starting = null; }
+  },
+
+  async _doStart(initial) {
+    Q.clear();
+    const [mep, mbody] = P().mode(P().modeHamp);
+    const modeRes = await api(mep, 'PUT', mbody);
+    await delay(120);
+    // Wichtig: /hamp/start nimmt die Bewegung mit dem wieder auf, was das
+    // Geraet zuletzt an Tempo/Zone gespeichert hatte (vom vorherigen
+    // Skript!) – nicht mit dem, was wir GLEICH danach ueber die
+    // (gedrosselte) Queue schicken wollen. Wer beim Start bewusst eine
+    // bestimmte Anfangsgeschwindigkeit braucht (z.B. Needed Creampie: ganz
+    // langsam beginnen, egal was vorher lief), muss sie deshalb HIER,
+    // direkt und ungedrosselt, VOR dem eigentlichen Start-Befehl setzen –
+    // sonst bewegt sich das Geraet kurz mit der alten Geschwindigkeit,
+    // bevor unser neuer Befehl durch die Queue hindurch ankommt.
+    if (initial) {
+      if (initial.velocity != null) {
+        const [vep, vbody] = P().velocity(Math.round(initial.velocity));
+        await api(vep, 'PUT', vbody);
+        S.live.speed = initial.velocity; recordLive();
+      }
+      if (initial.strokeMin != null && initial.strokeMax != null) {
+        const [stEp, stBody] = P().stroke(Math.round(initial.strokeMin), Math.round(initial.strokeMax));
+        await api(stEp, 'PUT', stBody);
+        S.live.min = initial.strokeMin; S.live.max = initial.strokeMax; recordLive();
+      }
+    }
+    // /hamp/start schaltet laut SDK selbst in den HAMP-Modus. Der /mode-Aufruf
+    // darüber ist also nur eine Absicherung und darf scheitern.
+    const [sep, sbody] = P().start();
+    const res = await api(sep, 'PUT', sbody);
+    if (!res.ok) return false;
+    this.running = true;
+    if (!modeRes.ok) this.verifyMode();
+    await delay(400);   // bis HAMP state = "bewegt sich"
+    return true;
+  },
+
+  // Einmal pro Sitzung: was liegt wirklich an? Macht aus der Mode-Frage
+  // eine Messung statt einer Annahme.
+  _modeChecked: false,
+  async verifyMode() {
+    if (this._modeChecked) return;
+    this._modeChecked = true;
+    const r = await api('/mode');
+    if (!r.ok) return;
+    const m = r.result && (r.result.mode !== undefined ? r.result.mode : r.result);
+    if (typeof m === 'number' && m !== P().modeHamp) {
+      console.info('[handy] /mode meldet', m, '– erwartet war', P().modeHamp, 'für HAMP');
+      toast('Hinweis: Gerät meldet Mode ' + m + ' statt ' + P().modeHamp + '. In CFG anpassen.');
+    }
+  },
+
+  // Nur das Gerät anhalten. Räumt KEINE Modi ab – das war Bug #1.
+  async stop() {
+    Q.clear();
+    this.running = false;
+    const [ep, body] = P().stop();
+    await api(ep, 'PUT', body);
+  },
+
+  // Für pagehide: muss synchron raus, sonst läuft das Gerät weiter.
+  stopBeacon() {
+    if (!S.conn.key) return;
+    const [ep, body] = P().stop();
+    try {
+      const blob = new Blob([JSON.stringify({ ...body, _key: S.conn.key })], { type: 'application/json' });
+      navigator.sendBeacon(CFG.PROXY + ep + '?key=' + encodeURIComponent(S.conn.key), blob);
+    } catch (e) {}
+    // Fallback – keepalive überlebt das Entladen der Seite
+    try {
+      fetch(CFG.PROXY + ep, {
+        method: 'PUT', keepalive: true,
+        headers: { 'X-Connection-Key': S.conn.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } catch (e) {}
+  },
+};
+// ═══════════════════════════════════════════════════════════
+// SKRIPT-DEFINITIONEN
+// Die `frames`-Arrays bleiben unverändert: {t, p} wird in
+// Schritt 5 zu HSP-Punkten {t, x}. Nicht anfassen.
+// ═══════════════════════════════════════════════════════════
+const SCRIPTS = [
+  { id:'pronebone', name:'Pronebone', icon:'〰️', desc:'Sanft & tief, langsam',
+    depthMin:0, depthMax:100, startSpeed:20,
+    comments:['Ganz ruhig.','Lass dich fallen.','Tief und gleichmäßig.','Kein Eilen.','Atme durch.','Jede Bewegung zählt.','Bleib hier.','Tiefer noch.','Ja genau so.','Ich will dich so tief in mir spüren.','Fühl wie tief ich ihn nehme.','Ich spür dich bis ganz innen.','Du bist so verdammt gut.'],
+    frames:[{t:0,p:100},{t:2500,p:0},{t:3000,p:0},{t:3800,p:100},{t:6300,p:0},{t:6800,p:0},{t:7600,p:100},{t:10100,p:0}] },
+
+  { id:'edging_wurzel', name:'Edging Wurzel', icon:'▼', desc:'Basis, tief & stabil',
+    depthMin:0, depthMax:45, startSpeed:20,
+    comments:['Ganz unten.','Spür die Basis.','Tief und stabil.','Wurzel.','Atme.','Bodenlos.','Da. Genau da.','Bleib unten.','Ganz tief rein.','Nur die Wurzel – tief rein.','Ich halt dich an der Basis.','Du bist so verdammt gut.'],
+    frames:[{t:0,p:0},{t:700,p:100},{t:1400,p:0},{t:2100,p:100},{t:2800,p:0},{t:3500,p:100},{t:4200,p:0}] },
+
+  { id:'edging_stamm', name:'Edging Stamm', icon:'◼', desc:'Mitte, rhythmisch',
+    depthMin:20, depthMax:65, startSpeed:25,
+    comments:['Gleichmäßig.','Rhythmus halten.','Mitte.','Ausdauer.','Bewusst.','Im Takt.','Nicht hetzen.','Kontrolliert.','Ja, so.','Weiter.','Ich spür deinen Rhythmus.','So reite ich dich. Immer weiter.','Du bist so verdammt gut.'],
+    frames:[{t:0,p:100},{t:800,p:0},{t:1600,p:100},{t:2400,p:0},{t:3200,p:100},{t:4000,p:0},{t:4800,p:100}] },
+
+  { id:'edging_top', name:'Edging Top', icon:'▲', desc:'Nur die Spitze',
+    depthMin:60, depthMax:100, startSpeed:30,
+    comments:['Nur die Spitze.','Bleib oben.','Warte.','Noch nicht.','Halte durch.','Konzentrier dich.','Nicht nachgeben.','Fast.','Nur oben.','Nur die Eichel. Mehr kriegst du nicht.','Ich tease dich bis du bittest.','Noch nicht tiefer. Noch nicht.','Ich lass dich zappeln.'],
+    frames:[{t:0,p:100},{t:600,p:0},{t:1200,p:100},{t:1800,p:0},{t:2400,p:100},{t:3000,p:0},{t:3600,p:100}] },
+
+  { id:'keep_riding', name:'Keep Riding', icon:'🔄', desc:'Voller Hub, ruhig',
+    depthMin:5, depthMax:95, startSpeed:22,
+    comments:['Weiter.','Nicht aufhören.','Bleib dran.','Ja.','Mehr.','Immer weiter.','Kein Ende.','Noch mehr.','Ich reite dich bis ich will.','Von ganz oben bis ganz unten.','Ich hör nicht auf – du auch nicht.','Spür jeden Zentimeter.'],
+    frames:[{t:0,p:100},{t:1800,p:0},{t:3600,p:100},{t:5400,p:0},{t:7200,p:100},{t:9000,p:0},{t:10800,p:100}] },
+
+  { id:'deepthroat', name:'Deepthroat', icon:'↕️', desc:'Voller Hub, schneller',
+    depthMin:2, depthMax:100, startSpeed:35,
+    comments:['Voller Hub.','Ganz rein.','Bis zum Anschlag.','Tief.','Komplett.','Alles.','Kein Zentimeter übrig.','Härter, härter!','Ja! Genau so! Weiter!','So hart – ich komme gleich.','Voller Hub – ich will alles.','Harder. Deeper. Don\'t stop.'],
+    frames:[{t:0,p:100},{t:500,p:0},{t:1000,p:100},{t:1500,p:0},{t:2000,p:100},{t:2500,p:0},{t:3000,p:100}] },
+
+  { id:'deep_seeding', name:'Deep Seeding', icon:'🌊', desc:'Schnell runter, langsam hoch',
+    depthMin:2, depthMax:100, startSpeed:40,
+    comments:['Tief.','Langsam zurück.','Wellen.','Gib nach.','Unvermeidlich.','Tiefer noch.','Und wieder.','Keine Eile zurück.','Schnell rein – quälend langsam raus.','Ich zieh ihn raus… ganz… langsam.','Diese Welle hört nie auf.'],
+    frames:[{t:0,p:100},{t:400,p:0},{t:3400,p:100},{t:3800,p:0},{t:6800,p:100},{t:7200,p:0},{t:10200,p:100}] },
+
+  { id:'squat_ride', name:'Squat Ride', icon:'🏋️', desc:'Squat weit (0-100%) & Squat tief (0-60%)',
+    depthMin:0, depthMax:100, startSpeed:100,
+    comments:['Hart tief rein.','Ganz runter.','Ich lass mich auf dich fallen. Immer wieder.','So tief – ich spür dich im Bauch.','Klatsch! Tief rein. Alles.','Oh Gott… langsam… raus…','Ich spüre jeden Millimeter wie er rausgleitet.','So langsam hoch – das macht mich verrückt.','Ich quäl dich. Ganz bewusst.','Bis nur noch die Spitze drin ist…','Halt dich fest.'],
+    frames:null },
+
+  { id:'milking_hard', name:'Milking Hard', icon:'⚡', desc:'Schnell mit Pausen',
+    depthMin:0, depthMax:100, startSpeed:80,
+    comments:['Kein Halten.','Schnell.','Pause.','Weiter.','Lass los.','Und wieder.','Nicht aufhören.','Noch einmal.','Ja – so!','Härter, härter!','Rein. Tief. Schnell. Jetzt.','Fick mich bis ich schreie.'],
+    frames:null },
+
+  { id:'ich_komme', name:'Ich komme!', icon:'💥', desc:'Top Speed – voller Hub & oberes Drittel',
+    depthMin:0, depthMax:100, startSpeed:100,
+    comments:['Kein Stopp jetzt – volle Kraft.','Voller Hub bis du explodierst.','Nur die Spitze – ich melk dich leer.','Nur oben – schnell – komm jetzt.','Komm. Jetzt. Sofort.','Ich spür dass du gleich explodierst.','Gib nach – lass es raus.','Ich hör nicht auf bis du kommst.','Jetzt!!'],
+    frames:null },
+  { id:'herzschlag', name:'Herzschlag', icon:'💓', desc:'Zwei kurz und tief, dann Ruhe',
+    depthMin:0, depthMax:100, startSpeed:55,
+    comments:['Zwei Schläge.','Und Ruhe.','Spürst du den Puls?','Doppelt. Tief.','Warte darauf.','Wieder zwei.','Der Takt lässt dich nicht los.','Bum. Bum. Pause.','Ich halte den Rhythmus.','Immer zwei. Nie drei.'],
+    frames:[{t:0,p:100},{t:200,p:10},{t:400,p:100},{t:600,p:10},{t:800,p:100},{t:1000,p:85},{t:1200,p:100},{t:1400,p:85},{t:1600,p:100}] },
+
+  { id:'aufbau', name:'Aufbau', icon:'📶', desc:'Wird mit jeder Runde tiefer',
+    depthMin:0, depthMax:100, startSpeed:45,
+    comments:['Noch flach.','Etwas tiefer.','Und tiefer.','Es wird ernst.','Fast ganz unten.','Ganz. Tief.','Und von vorn.','Jede Runde ein Stück mehr.','Ich lasse dich nicht raus.','Merkst du, wie es wächst?','Bis ganz nach unten.'],
+    frames:[{t:0,p:100},{t:300,p:75},{t:600,p:100},{t:900,p:60},{t:1200,p:100},{t:1500,p:45},{t:1800,p:100},{t:2100,p:30},{t:2400,p:100},{t:2700,p:15},{t:3000,p:100},{t:3300,p:0},{t:3600,p:100}] },
+
+  { id:'seelensauger', name:'Seelensauger', icon:'👻', desc:'Kompromisslos – keine Gnade, kein Muster',
+    depthMin:0, depthMax:100, startSpeed:92,
+    comments:['Deine Seele gehört jetzt mir.','Kein Halten mehr. Kein Zurück.','Ich nehme mir alles.','Du gehörst mir – ganz.','Kompromisslos. Ohne Gnade.','Ich sauge dich leer.','Jetzt gibt’s kein Entkommen.','Bis nichts mehr übrig ist.','Ich hör nicht auf, bis du leer bist.','Gib dich komplett auf.','Das hier kennt keine Grenzen.','Deine Kontrolle ist vorbei.'],
+    frames:null },
+
+  { id:'needed_creampie', name:'Needed Creampie', icon:'🥛', desc:'Langsam hoch, halten – langsam runter, halten',
+    depthMin:0, depthMax:100, startSpeed:35, initialVelocity:1,
+    comments:['Ganz langsam.','Und halten.','Spür das Warten.','Wieder runter.','Und halten.','Kein Hetzen.','Genau so.','Jede Bewegung zählt.','Bleib da. Warte drauf.','Gleich. Ganz sicher gleich.'],
+    frames:null },
+  { id:'haerten', name:'Härten!', icon:'🛡️', desc:'Wurzel → 100% → Stamm → 100% → Top → 1s Pause → Pronebone',
+    depthMin:0, depthMax:100, startSpeed:15,
+    comments:['Härten… jede Bewegung brennt.','Zieh ihn quälend langsam vor.','Top… Stamm… Wurzel.','An der Wurzel halten.','Laaaangsam hoch auf 80%.','Und wieder ganz langsam runter.','Jetzt komplett hoch…','Pause. 2 Sekunden Atmen.','Und von vorn. Keinen Millimeter schneller.'],
+    frames:null },
+];
+const byId = id => SCRIPTS.find(s => s.id === id);
+
+// ── Gemeinsame Presets fuer alle Pause-Dauer/Abstand-Dropdowns ─────
+// (manueller Ausloeser in der Steuerung + feste Werte in der Pause-Karte)
+const PAUSE_DUR_PRESETS = [1, 2, 3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120];
+const PAUSE_IVL_PRESETS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const fmtSecs = s => s < 60 ? `${s}s` : (s % 60 === 0 ? `${s / 60} min` : `${(s / 60).toFixed(1)} min`);
+function fillSecondsSelect(el, presets, defaultVal) {
+  el.innerHTML = presets.map(s => `<option value="${s}">${fmtSecs(s)}</option>`).join('');
+  el.value = defaultVal;
+}
+
+// ── Auto-Level ─────────────────────────────────────────────
+const AUTO_LEVELS = {
+  soft:    { speedMin:8,  speedMax:25,  depthVar:10, interval:[3000,7000], comment:'Soft – ganz zart. 🌊' },
+  medium:  { speedMin:20, speedMax:55,  depthVar:20, interval:[1500,4000], comment:'Mittel – schön dabei. ⚡' },
+  nomercy: { speedMin:45, speedMax:100, depthVar:30, interval:[500,2000],  comment:'No Mercy. Kein Erbarmen. 💀' },
+};
+
+// ── Rhythmus-Profile (Daten statt switch-Kaskade) ──────────
+// f = Anteil im erlaubten Speed-Fenster (0 = Min, 1 = Max)
+const RHYTHM = {
+  pronebone:     { base:[0.55,0.75], burst:0.30, burstF:[0.8,1.0], every:[900,2100] },
+  edging_wurzel: { base:[0.60,0.80], burst:0.25, burstF:[0.85,1.0], every:[700,1600] },
+  edging_stamm:  { base:[0.60,0.80], burst:0.25, burstF:[0.85,1.0], every:[700,1600] },
+  edging_top:    { base:[0.60,0.80], burst:0.25, burstF:[0.85,1.0], every:[700,1600] },
+  keep_riding:   { base:[0.65,0.85], burst:0.08, burstF:[0.9,1.0],  every:[1000,2500] },
+  deepthroat:    { base:[0.70,1.00], burst:0.20, burstF:[0.0,0.15], every:[450,1100] },
+  deep_seeding:  { base:[0.30,0.60], burst:0.50, burstF:[0.85,1.0], every:[500,1400] },
+  herzschlag:    { base:[0.55,0.75], burst:0.15, burstF:[0.9,1.0], every:[600,1400] },
+  aufbau:        { base:[0.40,0.80], burst:0.10, burstF:[0.9,1.0], every:[900,2000] },
+  _default:      { base:[0.5,0.9],   burst:0.2,  burstF:[0.8,1.0],  every:[800,1800] },
+};
+
+// ── Choreografien ──────────────────────────────────────────
+// Werte sind Anteile (0–1) des vom Nutzer erlaubten Fensters.
+// Dadurch respektiert jede Choreo die Slider automatisch.
+// ═══════════════════════════════════════════════════════════
+// ZONEN-FABRIKEN – der Schaft in drei Bereiche gedacht, wie schon in
+// den Skriptnamen (Edging Wurzel/Stamm/Top): Wurzel = Basis (niedrige
+// %), Stamm = Mitte, Top = Spitze/Eichel (hohe %). Statt dass jede
+// Choreo ihre eigene Zonen-Logik von Hand zusammenbaut, erzeugen diese
+// Fabriken einzelne zufaellige Schritte (Position, Hublaenge, Tempo)
+// innerhalb einer Zone – mehrere Choreos bedienen sich hieraus.
+// ═══════════════════════════════════════════════════════════
+const ZONE = {
+  wurzel: { lo: 0.00, hi: 0.33 },
+  stamm:  { lo: 0.33, hi: 0.66 },
+  top:    { lo: 0.66, hi: 1.00 },
+};
+
+// Zufaellige Position + Hublaenge innerhalb einer Zone. spanFrac ist der
+// Anteil der Zonenbreite, den der Hub einnimmt; minMm garantiert einen
+// physischen Mindesthub in mm (siehe mmToDepthFraction). Reicht dieser
+// Mindesthub nicht in die Zone (z.B. 5cm in die schmale Top-Zone), wird
+// von der Zonenspitze aus verankert und noetigenfalls in die Nachbarzone
+// hinein verlaengert – die physische Garantie hat Vorrang vor Zonenreinheit.
+function zoneSpan(zoneName, spanFrac = [0.4, 0.9], minMm = 0) {
+  const z = ZONE[zoneName];
+  const width = z.hi - z.lo;
+  let span = clamp(rnd(spanFrac[0], spanFrac[1]) * width, 0.02, width);
+  if (minMm > 0) span = Math.max(span, clamp(mmToDepthFraction(minMm), 0, 1));
+  const lo = span >= width
+    ? clamp(z.hi - span, 0, 1 - span)
+    : z.lo + rnd(0, width - span);
+  return [lo, clamp(lo + span, 0, 1)];
+}
+
+// Ein kompletter zufaelliger Choreo-Schritt innerhalb einer Zone:
+// Position+Hublaenge (s.o.) plus Tempo und Haltezeit.
+function zoneStep(zoneName, { spanFrac = [0.4, 0.9], speedFrac = [0.4, 0.9], holdMs = [500, 1200], minMm = 0 } = {}) {
+  const [dLo, dHi] = zoneSpan(zoneName, spanFrac, minMm);
+  return { f: rnd(speedFrac[0], speedFrac[1]), dLo, dHi, hold: Math.round(rnd(holdMs[0], holdMs[1])) };
+}
+
+// Laesst eine Zone fuer S.rhythm.segDur Sekunden laufen (skriptuebergreifende
+// Rhythmus-Dauer, ±30% gestreut, sofern kein eigener Wert uebergeben wird)
+// und liefert dabei fortlaufend neue zufaellige Schritte aus dieser Zone.
+function* zonePhase(zoneName, opts, segSecOverride) {
+  const segSec = segSecOverride || S.rhythm.segDur;
+  const segMs = segSec * 1000 * rnd(0.7, 1.3);
+  const t0 = Date.now();
+  while (Date.now() - t0 < segMs) yield zoneStep(zoneName, opts);
+}
+
+// ── Rhythmus + Volltreffer ──────────────────────────────────
+// Nach dem Vorbild von Edging Top: ein kontinuierlicher, sich staendig
+// wiederholender "Rhythmus" (rhythmStepFn liefert jeweils einen Schritt),
+// unterbrochen von einem selteneren "Volltreffer" (volltrefferStepsFn
+// liefert ein oder mehrere Schritte, z.B. schneller Fall + kurzes
+// Wackeln). Das Intervall zwischen zwei Volltreffern (Start-zu-Start)
+// kommt aus intervalState {intervalMin, intervalMax} in Sekunden –
+// UNABHAENGIG vom allgemeinen Rhythmus-Regler, der nur die Zonen-Choreos
+// steuert. Gleiche Timing-Technik wie bei Edging Top: die Gesamtdauer
+// der Volltreffer-Schritte wird vom Budget abgezogen, damit der echte
+// Abstand stimmt statt nur die Zeit bis zum letzten Rhythmus-Schritt.
+function* rhythmWithVolltreffer(rhythmStepFn, volltrefferStepsFn, intervalState) {
+  while (true) {
+    const target = rnd(intervalState.intervalMin * 1000, intervalState.intervalMax * 1000);
+    const vSteps = volltrefferStepsFn();
+    const vHold = vSteps.reduce((sum, s) => sum + s.hold, 0);
+    const budget = Math.max(0, target - vHold);
+    const t0 = Date.now();
+    while (Date.now() - t0 < budget) {
+      const remaining = budget - (Date.now() - t0);
+      if (remaining <= 300) break;
+      const step = rhythmStepFn();
+      step.hold = Math.min(step.hold, remaining);
+      yield step;
+    }
+    for (const s of vSteps) yield s;
+  }
+}
+
+// ── Phasen-Rhythmen ─────────────────────────────────────────
+// Feste Reihenfolge, KEIN Zufall bei der Abfolge selbst (anders als die
+// Zonen-Choreos oben). Jede Phase ist eine von drei Sorten:
+//  - { pos, factor, speed }        – Bewegung zu einer festen Zielposition
+//    (0-100%, oder 'toggle' fuer "zum jeweils anderen Ende") mit FESTER
+//    Geschwindigkeit (0-100, nach dem Vorbild von Edging Top: der
+//    Volltreffer dort hat immer f:1.0, egal wie das Intervall steht).
+//    "factor" steuert NUR die Dauer, nie das Tempo – dreht der Nutzer am
+//    Rhythmus-Regler, aendert sich also nur, wie lange/oft etwas laeuft,
+//    nie wie schnell. Ohne "speed" wird die Geschwindigkeit stattdessen
+//    aus Distanz und Zeit errechnet (alte Variante, fuer Sonderfaelle).
+//  - { wobble:{lo,hiMin,hiMax}, speed, factor, after } – ein Verharren mit
+//    kleiner, fester Wackel-Geschwindigkeit (z.B. "unten wackeln" bei
+//    Squat Ride).
+//  - { stand:true, fixedSec } – echtes Stillstehen (Geschwindigkeit 0) fuer
+//    eine FESTE Anzahl Sekunden, unabhaengig vom Rhythmus-Regler (z.B. "1
+//    Sek. stehen" bei Needed Creampie – das soll immer 1s bleiben, auch
+//    wenn der Regler fuer die Bewegungsphasen anders steht).
+// "factor" ist der Zeitanteil relativ zu S.rhythm.segDur (1 = Reglerwert,
+// 0.3 = kuerzer, 1.5 = laenger). Phasen mit "fixedSec" ignorieren den
+// Regler bewusst komplett.
+function* phaseChoreo(phases) {
+  let i = 0;
+  let pos = phases[0].pos === 'toggle' ? 0
+    : phases[0].pos != null ? phases[0].pos / 100
+    : (phases[0].wobble?.lo ?? 0) / 100;
+  while (true) {
+    const ph = phases[i % phases.length];
+    const durMs = ph.fixedSec != null
+      ? Math.max(50, ph.fixedSec * 1000)
+      : Math.max(150, S.rhythm.segDur * 1000 * (ph.factor ?? 1));
+    if (ph.stand) {
+      // Echtes Stillstehen braucht den tatsaechlichen Stop-Befehl ans
+      // Geraet (wie beim Pause-Modus) – ein blosses f:0 wuerde durch
+      // toSpeed() laufen und landet dann beim Min-Speed-Slider des
+      // Nutzers, nicht bei echtem Stillstand. Engine.tick() behandelt
+      // { pause: ms } bereits genau richtig (Dev.stop -> warten -> Dev.start).
+      yield { pause: Math.round(durMs) };
+    } else if (ph.wobble) {
+      const loFrac = (ph.wobble.lo ?? 0) / 100;
+      const hiFrac = rnd(ph.wobble.hiMin, ph.wobble.hiMax) / 100;
+      yield { f: clamp((ph.speed ?? 50) / 100, 0, 1), dLo: Math.min(loFrac, hiFrac), dHi: Math.max(loFrac, hiFrac), hold: Math.round(durMs) };
+      pos = ph.after != null ? ph.after / 100 : loFrac;
+    } else {
+      const target = ph.pos === 'toggle' ? (pos > 0.5 ? 0 : 1) : ph.pos / 100;
+      const f = ph.speed != null ? clamp(ph.speed / 100, 0, 1) : waypointSpeedFraction(pos, target, durMs);
+      yield { f, dLo: Math.min(pos, target), dHi: Math.max(pos, target), hold: Math.round(durMs) };
+      pos = target;
+    }
+    i++;
+  }
+}
+
+// ── Funscript-Import ────────────────────────────────────────
+// Wandelt ein Funscript ({at, pos}-Punkte, z.B. aus Handyverse oder
+// aehnlichen Tools exportiert) in einen Choreo-Generator um. Spielt die
+// Punkte in ihrer EIGENEN, mitgelieferten Zeit ab – NICHT durch den
+// Rhythmus-Regler skaliert, da die Datei ihre Relativ-Zeiten schon selbst
+// vorgibt. Loopt danach von vorn (letzter -> erster Punkt).
+function funscriptChoreo(actions) {
+  const pts = actions.slice().sort((a, b) => a.at - b.at);
+  return function* () {
+    let i = 0;
+    while (true) {
+      const a = pts[i % pts.length];
+      const b = pts[(i + 1) % pts.length];
+      const durMs = i === pts.length - 1 ? 100 : Math.max(50, b.at - a.at);
+      const from = a.pos / 100, to = b.pos / 100;
+      const f = waypointSpeedFraction(from, to, durMs);
+      yield { f, dLo: Math.min(from, to), dHi: Math.max(from, to), hold: durMs, skipMinHub: true };
+      i++;
+    }
+  };
+}
+
+// Importiert aus beatbox.funscript: sanfte Welle bis 44%, Pause unten,
+// steiler Aufbau bis 100%, Halt oben, zurueck auf 0. 8s Gesamtlaenge.
+const BEATBOX_ACTIONS = [
+  {pos:0,at:0},{pos:11,at:400},{pos:22,at:800},{pos:33,at:1200},{pos:44,at:1600},
+  {pos:33,at:2000},{pos:22,at:2400},{pos:11,at:2800},{pos:0,at:3200},{pos:0,at:3600},
+  {pos:0,at:4000},{pos:0,at:4400},{pos:0,at:4800},{pos:22,at:5200},{pos:44,at:5600},
+  {pos:67,at:6000},{pos:89,at:6400},{pos:100,at:6800},{pos:100,at:7200},{pos:100,at:7600},
+  {pos:0,at:8000},
+];
+
+const CHOREO = {
+  // Pronebone: Sanft & tief, langsam
+  pronebone: function* () {
+    while (true) {
+      yield { f: 0.25, dLo: 0.0, dHi: 0.40, hold: 2200 };
+      yield { f: 0.30, dLo: 0.1, dHi: 0.70, hold: 2500 };
+      yield { f: 0.35, dLo: 0.0, dHi: 1.00, hold: 3000 };
+      yield { f: 0.20, dLo: 0.0, dHi: 0.50, hold: 3500 };
+    }
+  },
+
+  // Edging Wurzel (Nutzt das eingestellte Fenster 0% - 100% voll aus)
+  edging_wurzel: function* () {
+    const subZones = [
+      { name: 'full',  dLo: 0.00, dHi: 1.00, speedFrac: [0.35, 0.60] },
+      { name: 'deep',  dLo: 0.00, dHi: 0.50, speedFrac: [0.20, 0.40] },
+      { name: 'mid',   dLo: 0.30, dHi: 0.85, speedFrac: [0.30, 0.50] },
+      { name: 'top',   dLo: 0.60, dHi: 1.00, speedFrac: [0.30, 0.55] },
+    ];
+    let lastIdx = -1;
+    while (true) {
+      let idx = Math.random() < 0.60 ? 0 : Math.floor(rnd(1, subZones.length));
+      if (idx === lastIdx) idx = (idx + 1) % subZones.length;
+      lastIdx = idx;
+
+      const z = subZones[idx];
+      const durMs = Math.round(S.rhythm.segDur * 1000 * rnd(0.85, 1.25));
+      const speed = rnd(z.speedFrac[0], z.speedFrac[1]);
+
+      const jitterLo = clamp(z.dLo + rnd(-0.02, 0.03), 0.0, 0.8);
+      const jitterHi = clamp(z.dHi + rnd(-0.03, 0.02), jitterLo + 0.2, 1.0);
+
+      yield { f: speed, dLo: jitterLo, dHi: jitterHi, hold: durMs };
+    }
+  },
+
+  // Edging Stamm (Nutzt das eingestellte Fenster bis 100% aus)
+  edging_stamm: function* () {
+    const subZones = [
+      { name: 'full',  dLo: 0.20, dHi: 1.00, speedFrac: [0.45, 0.65] },
+      { name: 'lower', dLo: 0.20, dHi: 0.60, speedFrac: [0.35, 0.50] },
+      { name: 'upper', dLo: 0.50, dHi: 1.00, speedFrac: [0.40, 0.60] },
+      { name: 'core',  dLo: 0.35, dHi: 0.85, speedFrac: [0.35, 0.55] },
+    ];
+    let lastIdx = -1;
+    while (true) {
+      let idx = Math.random() < 0.45 ? 0 : Math.floor(rnd(1, subZones.length));
+      if (idx === lastIdx) idx = (idx + 1) % subZones.length;
+      lastIdx = idx;
+
+      const z = subZones[idx];
+      const durMs = Math.round(S.rhythm.segDur * 1000 * rnd(0.85, 1.25));
+      const speed = rnd(z.speedFrac[0], z.speedFrac[1]);
+
+      const jitterLo = clamp(z.dLo + rnd(-0.03, 0.03), 0.0, 0.85);
+      const jitterHi = clamp(z.dHi + rnd(-0.03, 0.03), jitterLo + 0.1, 1.00);
+
+      yield { f: speed, dLo: jitterLo, dHi: jitterHi, hold: durMs };
+    }
+  },
+
+      // Edging Top mit 3 Modi: Standard, Zufall (Random) und Ultra
+  edging_top: function* () {
+    const subZones = [
+      { name: 'full',  dLo: 0.00, dHi: 1.00, speedFrac: [0.35, 0.60] },
+      { name: 'tip',   dLo: 0.60, dHi: 1.00, speedFrac: [0.15, 0.25] },
+      { name: 'base',  dLo: 0.00, dHi: 0.60, speedFrac: [0.15, 0.25] },
+      { name: 'mid',   dLo: 0.30, dHi: 0.80, speedFrac: [0.20, 0.35] },
+    ];
+    let lastIdx = -1;
+
+    while (true) {
+      const mode = S.edgingTop.mode || 'standard';
+
+            if (mode === 'ultra') {
+        // ULTRAMODUS: Maximale Hektik & ständiger Formwechsel!
+        // Schneller, chaotischer Wechsel zwischen voller Distanz (0.00 - 1.00),
+        // extrem schnellen Teilstößen oben (0.60 - 1.00) und abrupten Tempo-Sprüngen.
+        // Keine zitternden Teilstrecken unten am Anschlag!
+        const r = Math.random();
+        if (r < 0.40) {
+          // Voller, flüssiger Durchstoß (0 -> 100)
+          yield { f: rnd(0.70, 1.00), dLo: 0.00, dHi: 1.00, hold: Math.round(rnd(300, 600)), abs: true };
+        } else if (r < 0.75) {
+          // Blitzschneller Teilstoß nur oben (Spitze)
+          yield { f: rnd(0.60, 0.95), dLo: 0.55, dHi: 1.00, hold: Math.round(rnd(150, 350)) };
+        } else {
+          // Abrupter langsamer/schneller Schaftstoß
+          yield { f: rnd(0.25, 0.90), dLo: 0.10, dHi: 0.90, hold: Math.round(rnd(250, 500)) };
+        }
+      } else if (mode === 'random') {
+        // ZUFALLSMODUS: Kreuz & Quer durch alle Unterzonen, ohne feste Struktur.
+        // Wiederholungen sind erlaubt & erwünscht!
+        const target = rnd(S.edgingTop.intervalMin * 1000, S.edgingTop.intervalMax * 1000);
+        const deepHold = rnd(900, 1300);
+        const tipBudget = Math.max(0, target - deepHold);
+        const t0 = Date.now();
+
+        while (Date.now() - t0 < tipBudget) {
+          const remaining = tipBudget - (Date.now() - t0);
+          if (remaining <= 300) break;
+
+          // Völlig zufällige Auswahl der Zone (Wiederholung erlaubt)
+          const idx = Math.floor(Math.random() * subZones.length);
+          const z = subZones[idx];
+          const segMs = Math.min(Math.round(S.rhythm.segDur * 1000 * rnd(0.6, 1.2)), remaining);
+          const speed = rnd(z.speedFrac[0], z.speedFrac[1]);
+
+          const jitterLo = clamp(z.dLo + rnd(-0.03, 0.03), 0.00, 0.90);
+          const jitterHi = clamp(z.dHi + rnd(-0.03, 0.03), jitterLo + 0.15, 1.00);
+
+          yield { f: speed, dLo: jitterLo, dHi: jitterHi, hold: segMs };
+        }
+
+        // Intervall-Volltreffer am Ende des Zyklus
+        yield { f: 0.85, dLo: 0.00, dHi: 1.00, hold: deepHold };
+      } else {
+        // STANDARDMODUS: Geordneter Rhythmus mit fokussiertem Ablauf & Volltreffer-Intervall
+        const target = rnd(S.edgingTop.intervalMin * 1000, S.edgingTop.intervalMax * 1000);
+        const deepHold = rnd(900, 1300);
+        const tipBudget = Math.max(0, target - deepHold);
+        const t0 = Date.now();
+
+        while (Date.now() - t0 < tipBudget) {
+          const remaining = tipBudget - (Date.now() - t0);
+          if (remaining <= 300) break;
+
+          let idx = Math.random() < 0.75 ? 0 : Math.floor(rnd(1, 3));
+          if (idx === lastIdx && idx !== 0) idx = 0;
+          lastIdx = idx;
+
+          const z = subZones[idx];
+          const segMs = Math.min(Math.round(S.rhythm.segDur * 1000 * rnd(0.85, 1.25)), remaining);
+          const speed = rnd(z.speedFrac[0], z.speedFrac[1]);
+
+          const jitterLo = clamp(z.dLo + (idx === 0 ? rnd(-0.02, 0.02) : rnd(-0.02, 0.03)), 0.00, 0.90);
+          const jitterHi = clamp(z.dHi + (idx === 0 ? rnd(-0.02, 0.02) : rnd(-0.03, 0.02)), jitterLo + 0.15, 1.00);
+
+          yield { f: speed, dLo: jitterLo, dHi: jitterHi, hold: segMs };
+        }
+
+        yield { f: 0.85, dLo: 0.00, dHi: 1.00, hold: deepHold };
+      }
+    }
+  },
+
+  // Keep Riding: Voller Hub, ruhig (0% - 100%)
+  keep_riding: function* () {
+    while (true) {
+      // 1. Ruhiger, gleichmäßiger voller Hub
+      yield { f: 0.55, dLo: 0.05, dHi: 0.95, hold: 3000 };
+      // 2. Tiefes Verweilen mit fließender Auslenkung
+      yield { f: 0.50, dLo: 0.0, dHi: 0.80, hold: 3200 };
+      // 3. Volle Auslenkung mit sanftem Takt
+      yield { f: 0.60, dLo: 0.10, dHi: 1.0, hold: 2800 };
+    }
+  },
+
+  // Deepthroat: Voller Hub, schneller
+  deepthroat: function* () {
+    while (true) {
+      // 1. Dreifach schneller Stoß oben
+      for (let i = 0; i < 3; i++) {
+        yield { f: 0.75, dLo: 0.50, dHi: 1.0, hold: 800 };
+      }
+      // 2. Tiefer Vollauslenkungs-Durchstoß
+      yield { f: 0.85, dLo: 0.0, dHi: 1.0, hold: 1200 };
+      // 3. Schneller Rhythmus voller Hub
+      yield { f: 0.70, dLo: 0.0, dHi: 0.95, hold: 1500 };
+    }
+  },
+
+  // Deep Seeding: Schnell runter, langsam hoch
+  deep_seeding: function* () {
+    yield* rhythmWithVolltreffer(
+      () => zoneStep('top', { spanFrac: [0.3, 0.6], speedFrac: [0.15, 0.25], holdMs: [900, 1800] }),
+      () => [
+        { f: 0.85, dLo: 0, dHi: 100, hold: Math.round(rnd(600, 900)), abs: true },       // flüssig runter und sofort wieder hoch
+      ],
+      S.deepSeedingInterval
+    );
+  },
+
+  // Squat Ride: Wechsel zwischen Squat weit (0-100%) und Squat tief (0-60%), Rhythmus-Regler steuert Dauer, Runterbewegung doppelt so schnell wie Hochbewegung
+    // Squat Ride: Wechsel zwischen Squat weit (0-100%) und Squat tief (0-60%), Rhythmus-Regler steuert Dauer, Abwärtsgeschwindigkeit fest zwischen 70% und 100%
+  squat_ride: function* () {
+    while (true) {
+      // Phase 1: Squat weit (0% -> 100% hoch, 100% -> 0% runter mit 70% - 100% Geschwindigkeit)
+      const upDur1 = Math.round(S.rhythm.segDur * 1000 * 1.5);
+      const downDur1 = Math.round(upDur1 / 2);
+      const upSpeed1 = 0.20;
+      const downSpeed1 = rnd(0.70, 1.00); // Abwärtsbewegung zwischen 70% und 100% Geschwindigkeit
+
+      // 1a) Hoch von 0% auf 100%
+      yield { f: upSpeed1, dLo: 0.0, dHi: 1.0, hold: upDur1 };
+      // 1b) Runter von 100% auf 0% (Abwärtsgeschwindigkeit 70% - 100%)
+      yield { f: downSpeed1, dLo: 1.0, dHi: 0.0, hold: downDur1 };
+
+      // Phase 2: Rhythmus in den unteren 60% (0% bis 60%)
+      const subDur = S.rhythm.segDur * 1000 * 3.0;
+      const t0 = Date.now();
+      while (Date.now() - t0 < subDur) {
+        const upDur2 = Math.round(S.rhythm.segDur * 1000 * 0.8);
+        const downDur2 = Math.round(upDur2 / 2);
+        const upSpeed2 = 0.35;
+        const downSpeed2 = rnd(0.70, 1.00); // Abwärtsgeschwindigkeit zwischen 70% und 100%
+
+        // 2a) Hoch von 0% auf 60%
+        yield { f: upSpeed2, dLo: 0.0, dHi: 0.60, hold: upDur2 };
+        // 2b) Runter von 60% auf 0% (Abwärtsgeschwindigkeit 70% - 100%)
+        yield { f: downSpeed2, dLo: 0.60, dHi: 0.0, hold: downDur2 };
+      }
+    }
+  },
+
+    // Milking Hard: Schnell mit Pausen
+  milking_hard: function* () {
+    const shapes = [ [0.00,1.00], [0.00,1.00], [0.50,1.00], [0.00,1.00], [0.65,1.00] ];
+    let i = 0;
+    while (true) {
+      const [lo, hi] = shapes[i++ % shapes.length];
+      yield { f: 0.95, dLo: lo, dHi: hi, hold: Math.round(rnd(1200, 2500)) };
+    }
+  },
+
+  // Ich komme!: Top Speed – voller Hub & oberes Drittel
+  ich_komme: function* () {
+    const shapes = [ [0.00,1.00], [0.00,1.00], [0.65,1.00], [0.00,1.00], [0.65,1.00] ];
+    let i = 0;
+    while (true) {
+      const [lo, hi] = shapes[i++ % shapes.length];
+      yield { f: 1.0, dLo: lo, dHi: hi, hold: Math.round(rnd(800, 1600)) };
+    }
+  },
+
+  // Herzschlag: Zwei kurz und tief, dann Ruhe
+  herzschlag: function* () {
+    yield* phaseChoreo([
+      { pos: 'toggle', factor: 1.5, speed: 20 },
+      { pos: 'toggle', factor: 1.5, speed: 20 },
+      { pos: 'toggle', factor: 0.3, speed: 90 },
+    ]);
+  },
+
+  // Aufbau: Wandert schrittweise von Top -> Stamm -> Wurzel -> Pronebone
+  aufbau: function* () {
+    while (true) {
+      // 1. Top (Spitze: 60% - 100%)
+      yield* zonePhase('top', { spanFrac: [0.4, 0.8], speedFrac: [0.4, 0.7], holdMs: [400, 900] });
+      // 2. Stamm (Mitte: 30% - 80%)
+      yield* zonePhase('stamm', { spanFrac: [0.4, 0.8], speedFrac: [0.35, 0.65], holdMs: [500, 1000] });
+      // 3. Wurzel (Basis: 0% - 40%)
+      yield* zonePhase('wurzel', { spanFrac: [0.4, 0.8], speedFrac: [0.3, 0.6], holdMs: [600, 1200] });
+      // 4. Pronebone (Tief, langsam & voller Hub: 0% - 100%)
+      const segMs = S.rhythm.segDur * 1000 * 1.2;
+      const t0 = Date.now();
+      while (Date.now() - t0 < segMs) {
+        yield { f: 0.25, dLo: 0.0, dHi: 1.0, hold: Math.round(rnd(1800, 2800)) };
+      }
+    }
+  },
+
+  // Seelensauger: Kompromisslos – keine Gnade, kein Muster
+  seelensauger: function* () {
+    const zones = [
+      () => ({ f: rnd(0.85, 1.0), dLo: rnd(0.0, 0.3), dHi: rnd(0.7, 1.0), hold: Math.round(rnd(150, 400)) }),   // Chaos-Sprünge
+      () => ({ f: 1.0,            dLo: 0.0,           dHi: 1.0,           hold: Math.round(rnd(250, 500)) }),   // Volltreffer-Serie
+      () => ({ f: rnd(0.9, 1.0),  dLo: 0.0,           dHi: rnd(0.9, 1.0), hold: Math.round(rnd(350, 700)) }),   // Fallenlassen
+      () => zoneStep('top',    { spanFrac: [0.4, 0.9], speedFrac: [0.25, 0.35], holdMs: [250, 500] }),          // Nur oben (gedrosselt)
+      () => zoneStep('stamm',  { spanFrac: [0.4, 0.9], speedFrac: [0.30, 0.50], holdMs: [250, 500] }),          // Nur Mitte
+      () => zoneStep('wurzel', { spanFrac: [0.4, 0.9], speedFrac: [0.25, 0.35], holdMs: [250, 500] }),          // Nur unten (gedrosselt)
+      () => zoneStep('top',    { spanFrac: [0.5, 0.85], speedFrac: [0.30, 0.50], holdMs: [400, 900], minMm: 50 }),
+    ];
+    while (true) {
+      const zone = zones[Math.floor(Math.random() * zones.length)];
+      const segMs = S.rhythm.segDur * 1000 * rnd(0.7, 1.3);
+      const t0 = Date.now();
+      while (Date.now() - t0 < segMs) yield zone();
+    }
+  },
+
+  // Needed Creampie: Langsam hoch, halten – langsam runter, halten
+  needed_creampie: funscriptChoreo(BEATBOX_ACTIONS),
+
+  // Härten!: Wurzel -> Vor zu 100% -> Runter zu 0% -> Stamm -> Vor zu 100% -> Runter zu 0% -> Top -> 1s Pause oben -> Pronebone
+  haerten: function* () {
+    const runSubRhythm = function* (genFn, durationMs) {
+      const gen = genFn();
+      const t0 = Date.now();
+      while (Date.now() - t0 < durationMs) {
+        const { value, done } = gen.next();
+        if (done) break;
+        // In Härten: Jede Vorwärtsbewegung (hohe dHi oder Bewegung nach oben) extrem langsam fahren (f: 0.02)
+        let step = { ...value };
+        if (step.dHi > 0.70) {
+          step.f = Math.min(step.f, 0.05);
+        }
+        yield step;
+      }
+    };
+
+    while (true) {
+      const subDur = S.rhythm.segDur * 1000 * 3; // 3 Segment-Längen je Phase
+
+      // 1. Sub-Rhythmus: Wurzel
+      yield* runSubRhythm(CHOREO.edging_wurzel, subDur);
+
+      // 2. Einmal bis nach oben (100%) quälend langsam fahren, dann runter zu Wurzel (0%)
+      yield { f: 0.02, dLo: 0.0, dHi: 1.0, hold: 4500, abs: true };
+      yield { f: 0.15, dLo: 0.0, dHi: 0.5, hold: 2000, abs: true };
+
+      // 3. Sub-Rhythmus: Stamm
+      yield* runSubRhythm(CHOREO.edging_stamm, subDur);
+
+      // 4. wieder komplett nach oben fahren bis zur Spitze (100%), dann wieder zu Wurzel (0%)
+      yield { f: 0.02, dLo: 0.0, dHi: 1.0, hold: 4500, abs: true };
+      yield { f: 0.15, dLo: 0.0, dHi: 0.5, hold: 2000, abs: true };
+
+      // 5. Sub-Rhythmus: Top
+      yield* runSubRhythm(CHOREO.edging_top, subDur);
+
+      // 6. Nach Top: 1 Sekunde in der obersten Position stehen bleiben
+      yield { f: 0.02, dLo: 0.95, dHi: 1.0, hold: 1000, abs: true };
+      yield { pause: 1000 };
+
+      // 7. Weiter mit Sub-Rhythmus: Pronebone
+      yield* runSubRhythm(CHOREO.pronebone, subDur);
+    }
+  },
+};
+
+
+// Welche Geschwindigkeit braucht ein Hub dieser Länge für diesen Takt?
+// Rechnet über die Gerätedaten (96 mm nutzbarer Hub, 32–350 mm/s).
+function beatSpeedFraction(dLo, dHi, msPerStroke) {
+  const loPct = Engine.toDepth(dLo), hiPct = Engine.toDepth(dHi);
+  const mm = Math.max(1, (hiPct - loPct) / 100 * 96);
+  const needPct = clamp(((2 * mm) / (msPerStroke / 1000) - 32) / (350 - 32) * 100, 0, 100);
+  const [lo, hi] = Engine.window();
+  return hi - lo < 1 ? 1 : clamp((needPct - lo) / (hi - lo), 0, 1);
+}
+
+// Wandelt eine gewuenschte physische Hublaenge (mm) in einen Anteil (0-1)
+// des aktuell erlaubten Tiefe-Fensters um. Damit bleibt z.B. der
+// Seelensauger-Modus an der Spitze immer mindestens X mm lang, egal wie
+// eng der Nutzer die Tiefe (min)/(max)-Slider gerade eingestellt hat.
+function mmToDepthFraction(mm) {
+  const spanMm = Math.max(1, (S.ctrl.depthMax - S.ctrl.depthMin) / 100 * 96);
+  return clamp(mm / spanMm, 0, 1);
+}
+
+// Mindestzeit, die das Geraet physikalisch braucht, um von loPct nach hiPct
+// zu kommen, bei der gerade befohlenen Geschwindigkeit (32-350mm/s, 96mm
+// Hub). Wird als Untergrenze fuer die Haltezeit jedes Choreo-Schritts
+// genutzt: vorher konnten Choreos (z.B. Seelensauger) ein Ziel befehlen,
+// das gar nicht erreichbar war, bevor schon das naechste – oft entgegen-
+// gesetzte – Ziel ankam. Das Geraet steckte mitten in der Bewegung fest
+// und musste abrupt umkehren; genau das fuehlte sich als hartes
+// Gegenschlagen an. +15% Sicherheitsmarge fuer Beschleunigen/Bremsen.
+function minFeasibleHoldMs(loPct, hiPct, speedPct) {
+  const mm = Math.abs(hiPct - loPct) / 100 * 96;
+  const mmps = 32 + clamp(speedPct, 0, 100) / 100 * (350 - 32);
+  return (mm / mmps) * 1000 * 1.15;
+}
+
+// Taktgenerator: fester Puls, gleicher Umkehrpunkt oben, wechselnde Tiefe.
+function* beatChoreo(accents, bpm) {
+  let i = 0;
+  const ms = 60000 / bpm;
+  while (true) {
+    const dLo = clamp(accents[i++ % accents.length], 0, 0.9);
+    yield { f: beatSpeedFraction(dLo, 1, ms), dLo, dHi: 1, hold: Math.round(ms) };
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// BAUSTEIN-RHYTHMEN – vom Nutzer selbst zusammengesetzte Rhythmen aus
+// simplen Zielpositionen. Jeder Baustein läuft für S.rhythm.segDur
+// (derselbe Regler wie bei allen anderen Skripten), die Geschwindigkeit
+// ergibt sich automatisch aus Distanz und Zeit – kein Speed-Wert wird
+// vom Nutzer eingegeben. Technik: dieselbe "enge Zone + knappe Haltezeit"
+// wie bei squat_ride/edging_top, um eine Einweg-Bewegung zu simulieren,
+// nur dass hier die Geschwindigkeit fuer EINE Strecke (nicht Hin+Zurueck
+// wie bei beatSpeedFraction) berechnet wird.
+// ═══════════════════════════════════════════════════════════
+function waypointSpeedFraction(a, b, msOneWay) {
+  const loPct = Engine.toDepth(Math.min(a, b)), hiPct = Engine.toDepth(Math.max(a, b));
+  const mm = Math.max(1, (hiPct - loPct) / 100 * 96);
+  const needPct = clamp((mm / (msOneWay / 1000) - 32) / (350 - 32) * 100, 0, 100);
+  const [lo, hi] = Engine.window();
+  return hi - lo < 1 ? 1 : clamp((needPct - lo) / (hi - lo), 0, 1);
+}
+
+// Ein Baustein-Rhythmus ist { id, name, steps:[0-100,...] }. Wandert
+// endlos durch die Bausteine, jeder Uebergang bekommt seine eigene
+// errechnete Geschwindigkeit.
+function* customRhythmGenerator(rhythm) {
+  const steps = rhythm.steps;
+  if (!steps || steps.length < 2) return;
+  let i = 0;
+  while (true) {
+    const a = steps[i % steps.length] / 100;
+    const b = steps[(i + 1) % steps.length] / 100;
+    const durMs = Math.max(200, S.rhythm.segDur * 1000);
+    const f = waypointSpeedFraction(a, b, durMs);
+    yield { f, dLo: Math.min(a, b), dHi: Math.max(a, b), hold: Math.round(durMs) };
+    i++;
+  }
+}
+
+// Ersatz-Generator fuer Skripte ohne eigene Choreo (z.B. Deep Seeding),
+// nur gebraucht, wenn ihnen Baustein-Rhythmen zugewiesen wurden – dann
+// muss auch ihr "normales" Verhalten als Pool-Mitglied vorliegen. Bildet
+// das bestehende RHYTHM-Profil moeglichst originalgetreu nach.
+function* defaultRhythmGenerator(scriptId) {
+  const p = RHYTHM[scriptId] || RHYTHM._default;
+  while (true) {
+    const burst = Math.random() < p.burst;
+    const f = burst ? rnd(p.burstF[0], p.burstF[1]) : rnd(p.base[0], p.base[1]);
+    const lvl = AUTO_LEVELS[S.auto.level];
+    const depthVar = lvl ? lvl.depthVar : CFG.DEFAULT_DEPTH_VAR;
+    let dLo = 0, dHi = 1;
+    if (Math.random() < 0.35) {
+      const jitter = (Math.random() - 0.5) * (depthVar / 100);
+      dLo = clamp(jitter, 0, 1);
+      dHi = clamp(1 + Math.min(0, jitter), 0, 1);
+    }
+    const wait = burst ? rnd(400, 900) : rnd(p.every[0], p.every[1]);
+    yield { f, dLo, dHi, hold: Math.round(wait) };
+  }
+}
+
+// Kombiniert eingebautes Verhalten + alle dem Skript zugewiesenen
+// Baustein-Rhythmen zu einem gemeinsamen Zufallstopf. Ohne zugewiesene
+// Baustein-Rhythmen bleibt pool.length===1 und das Verhalten ist exakt
+// wie vorher (direkter Passthrough, kein Segment-Wechsel-Overhead).
+function buildScriptGenerator(scriptId) {
+  const pool = [ CHOREO[scriptId] ? () => CHOREO[scriptId]() : () => defaultRhythmGenerator(scriptId) ];
+  (S.customRhythms[scriptId] || []).forEach(cr => pool.push(() => customRhythmGenerator(cr)));
+  return poolGenerator(pool);
+}
+
+function* poolGenerator(pool) {
+  if (pool.length === 1) { yield* pool[0](); return; }
+  while (true) {
+    const gen = pool[Math.floor(Math.random() * pool.length)]();
+    const segMs = S.rhythm.segDur * 1000 * rnd(0.7, 1.3);
+    const t0 = Date.now();
+    while (Date.now() - t0 < segMs) {
+      const { value, done } = gen.next();
+      if (done) break;
+      yield value;
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// ENGINE – ein einziger Scheduler.
+// Ersetzt Rhythmus-Timer + Preset-Timer + Auto-Variation.
+// ═══════════════════════════════════════════════════════════
+const Engine = {
+  timer: null,
+  choreo: null,
+  hasIdentity: false,   // hat das Skript eine eigene Choreo oder zugewiesene Baustein-Rhythmen?
+  paused: false,
+  gen: 0,
+
+  // erlaubtes Speed-Fenster: Nutzer-Slider ∩ Auto-Level
+  window() {
+    let lo = S.ctrl.speedMin, hi = S.ctrl.speed;
+    const lvl = S.auto.level && AUTO_LEVELS[S.auto.level];
+    if (lvl) { lo = Math.max(lo, lvl.speedMin); hi = Math.min(hi, lvl.speedMax); }
+    if (hi - lo < 1) lo = Math.max(0, hi - 1);
+    return [lo, hi];
+  },
+  toSpeed(f) { const [lo, hi] = this.window(); return Math.max(1, lo + clamp(f, 0, 1) * (hi - lo)); },
+  toDepth(f) { return S.ctrl.depthMin + clamp(f, 0, 1) * (S.ctrl.depthMax - S.ctrl.depthMin); },
+
+  start(scriptId) {
+    this.stop();
+    this.hasIdentity = !!CHOREO[scriptId] || (S.customRhythms[scriptId] || []).length > 0;
+    this.choreo = buildScriptGenerator(scriptId);
+    this.tick();
+  },
+
+  // gen++ macht jeden noch laufenden Tick ungueltig. Ein setTimeout
+  // laesst sich loeschen, ein await nicht – deshalb die Generation.
+  stop() { this.gen++; clearTimeout(this.timer); this.timer = null; this.choreo = null; this.hasIdentity = false; this.paused = false; PauseMode.reset(); },
+
+  // Choreografien (und zugewiesene Baustein-Rhythmen) sind die Identität
+  // des Skripts und laufen auch manuell weiter – sie bleiben aber immer
+  // innerhalb der Slider-Grenzen. Die zufällige Variation läuft nur mit
+  // aktivem Auto-Level. Der Rhythmus gehoert zum Skript und laeuft immer –
+  // sonst fuehlt sich jedes Skript gleich an. Ein Auto-Level veraendert nur
+  // das Fenster und fuegt Tiefenvariation hinzu. Eine Handbewegung
+  // pausiert 5 Sekunden – aber nur bei Skripten ohne eigene Identitaet.
+  idle() {
+    if (!S.play.active || S.auto.locked) return true;
+    if (this.hasIdentity) return false;
+    return S.auto.manual;
+  },
+
+  async tick() {
+    const g = this.gen;
+    if (!S.play.active || g !== this.gen) return;
+
+    // Manuelle Pause hat Vorrang vor allem anderen. Choreo und Rhythmus
+    // laufen unveraendert weiter, sobald sie vorbei ist – der Generator
+    // wird ja nicht angefasst, nur das Geraet steht still.
+    if (S.manualPause.active) {
+      if (!this.paused) { this.paused = true; await Dev.stop(); if (g !== this.gen) return; }
+      this.timer = setTimeout(() => this.tick(), 200);
+      return;
+    }
+    if (this.paused) {
+      this.paused = false;
+      const ok = await Dev.start();
+      if (g !== this.gen) return;
+      if (!ok) { this.timer = setTimeout(() => this.tick(), 500); return; }
+    }
+
+    if (this.idle()) { this.timer = setTimeout(() => this.tick(), 700); return; }
+
+    let wait = 900;
+    try {
+      if (this.choreo) {
+        let step = this.choreo.next().value;
+
+        // Modus-Steuerung (Standard, Random, Ultra) für JEDES aktive Skript:
+        const mode = S.ctrl.mode || 'standard';
+        if (mode === 'ultra' && !step.pause) {
+          // ULTRA-MODUS: Extrem chaotische, blitzschnelle Richtungs- & Musterwechsel!
+          // Haltezeiten werden massiv verkürzt (150-450ms), Tempo springt wild.
+          if (Math.random() < 0.35) {
+            step = { f: rnd(0.75, 1.00), dLo: 0.00, dHi: 1.00, hold: Math.round(rnd(250, 500)), abs: true };
+          } else {
+            step = { ...step, f: clamp(rnd(0.30, 1.00), 0.15, 1.0), hold: Math.round(rnd(150, 450)) };
+          }
+        } else if (mode === 'random' && !step.pause) {
+          // ZUFALLSMODUS: Stärkere zeitliche & räumliche Varianz bei jedem Step
+          step = { ...step, hold: Math.round(step.hold * rnd(0.6, 1.3)) };
+        }
+        if (step.pause) {
+          // Die Pause läuft komplett hier ab, nicht über einen Nebentimer.
+          // Vorher überlappte der Neustart mit dem nächsten Schritt: Dev.start()
+          // rief Q.clear() und hat genau die Befehle verworfen, die der neue
+          // Schritt gerade eingereiht hatte.
+          this.paused = true;
+          await Dev.stop();
+          if (g !== this.gen) return;
+          await delay(step.pause);
+          if (g !== this.gen) return;          // waehrend der Pause wurde gewechselt
+          this.paused = false;
+          if (!S.play.active) return;
+          const ok = await Dev.start();
+          if (g !== this.gen) return;
+          if (!ok) { this.timer = setTimeout(() => this.tick(), 1000); return; }
+          wait = 0;
+        } else if (step.abs) {
+          // Absolute Prozentwerte statt Anteil am Slider-Fenster – fuer
+          // Momente, die bewusst ueber die eingestellte Zone hinausgehen
+          // (z.B. der Volltreffer bei Edging Top, der bis ganz unten geht).
+          const speedPct = this.toSpeed(step.f);
+          const lo = clamp(step.dLo, 0, 100), hi = clamp(step.dHi, 0, 100);
+          Dev.setVelocity(speedPct);
+          const sent = Dev.setStroke(lo, hi, { skipMinHub: false });
+          wait = Math.max(step.hold, minFeasibleHoldMs(sent.lo, sent.hi, speedPct));
+        } else {
+          const speedPct = this.toSpeed(step.f);
+          const lo = this.toDepth(step.dLo), hi = this.toDepth(step.dHi);
+          Dev.setVelocity(speedPct);
+          const sent = Dev.setStroke(lo, hi, { skipMinHub: !!step.skipMinHub });
+          // Wichtig: die Feasibility-Pruefung rechnet mit dem, was das
+          // Geraet WIRKLICH bekommt (sent.lo/sent.hi) – Dev.setStroke kann
+          // einen zu schmalen Hub wegen der Mindest-Hublaenge aufweiten.
+          // Vorher wurde hier mit dem schmaleren Rohwert gerechnet, was bei
+          // vielen kleinen Schritten (z.B. importierte Funscripts) genau
+          // das Gegenschlagen-Problem zurueckgebracht hat: die Engine hielt
+          // die Bewegung fuer kuerzer/schneller machbar, als sie nach der
+          // Aufweitung tatsaechlich war.
+          wait = Math.max(step.hold, minFeasibleHoldMs(sent.lo, sent.hi, speedPct));
+        }
+      } else {
+        const p = RHYTHM[S.play.scriptId] || RHYTHM._default;
+        const burst = Math.random() < p.burst;
+        const f = burst ? rnd(p.burstF[0], p.burstF[1]) : rnd(p.base[0], p.base[1]);
+        Dev.setVelocity(this.toSpeed(f));
+        // Laeuft jetzt immer, nicht nur mit aktivem Auto-Level – sonst stand
+        // die Zone ohne Soft/Mittel/No Mercy still. Mit Auto-Level nutzt sie
+        // dessen Staerke, sonst einen moderaten Default. Rechnet jedes Mal
+        // frisch aus S.ctrl.depthMin/Max, driftet also nicht ueber die Zeit.
+        const lvl = AUTO_LEVELS[S.auto.level];
+        const depthVar = lvl ? lvl.depthVar : CFG.DEFAULT_DEPTH_VAR;
+        if (Math.random() < 0.35) {
+          const span = S.ctrl.depthMax - S.ctrl.depthMin;
+          const jitter = (Math.random() - 0.5) * (depthVar / 100) * span;
+          const lo = clamp(S.ctrl.depthMin + Math.max(0, jitter), 0, 100);
+          const hi = clamp(S.ctrl.depthMax - Math.max(0, -jitter), 0, 100);
+          Dev.setStroke(lo, hi);
+        }
+        wait = burst ? rnd(400, 900) : rnd(p.every[0], p.every[1]);
+      }
+    } catch (e) { wait = 1200; }
+
+    if (g !== this.gen) return;              // kein Zombie-Timer
+    this.timer = setTimeout(() => this.tick(), wait);
+  },
+};
+
+// ═══════════════════════════════════════════════════════════
+// PAUSE-MODUS – ein Ein/Aus-Schalter, der bei jedem Skript gleich
+// funktioniert, unabhaengig von Choreo oder Rhythmus. Solange aktiv,
+// legt er in einstellbaren Abstaenden eine einstellbare Pause ein
+// (jeweils fest oder als Zufallsbereich) und laeuft danach automatisch
+// weiter. Choreo/Rhythmus werden dabei nicht angefasst, nur das Geraet
+// steht kurz still – sie machen genau da weiter, wo sie waren.
+// ═══════════════════════════════════════════════════════════
+const PauseMode = {
+  ivlTimer: null,
+  durTimer: null,
+  nextAt: null,   // Zeitpunkt der naechsten automatischen Pause
+  endsAt: null,   // Zeitpunkt, an dem die laufende Pause endet
+
+  // Nach dem Ende einer Pause (oder bei Skriptstart) den naechsten
+  // Abstand auswuerfeln/festlegen und den Timer dafuer stellen.
+  scheduleNext() {
+    clearTimeout(this.ivlTimer);
+    this.nextAt = null;
+    if (!S.pause.active || !S.play.active) return;
+    const p = S.pause;
+    const ivlSec = p.ivlRandom ? rnd(p.ivlMin, p.ivlMax) : p.ivl;
+    this.nextAt = Date.now() + Math.max(0, ivlSec) * 1000;
+    this.ivlTimer = setTimeout(() => this.triggerAuto(), Math.max(0, ivlSec) * 1000);
+  },
+
+  triggerAuto() {
+    if (!S.pause.active || !S.play.active) return;
+    const p = S.pause;
+    const durSec = p.durRandom ? rnd(p.durMin, p.durMax) : p.dur;
+    this.beginPause(durSec, () => this.scheduleNext());
+  },
+
+  // Manueller Einmal-Ausloeser (Button + Dropdown in der Steuerung).
+  // Unterbricht einen laufenden Auto-Abstand-Countdown und setzt ihn nach
+  // Ablauf der manuellen Pause frisch auf – die beiden fighten also nicht
+  // gegeneinander, der manuelle Wunsch hat einfach Vorrang.
+  manualTrigger(seconds) {
+    if (!S.play.active) { toast('Kein Skript aktiv.'); return; }
+    clearTimeout(this.ivlTimer);
+    this.beginPause(seconds, () => { if (S.pause.active) this.scheduleNext(); });
+  },
+
+  // Gemeinsamer Kern fuer Auto- und manuelle Pause: Geraet anhalten,
+  // nach der Dauer wieder freigeben, danach den uebergebenen Callback
+  // ausfuehren (Auto plant den naechsten Abstand, manuell nur falls
+  // der Automatik-Modus nebenbei noch an ist).
+  beginPause(durSec, onDone) {
+    clearTimeout(this.durTimer);
+    this.nextAt = null;
+    this.endsAt = Date.now() + Math.max(0, durSec) * 1000;
+    S.manualPause.active = true;
+    Comments.show(`Pause – ${Math.round(durSec)}s.`);
+    render();
+    this.durTimer = setTimeout(() => {
+      S.manualPause.active = false;
+      this.endsAt = null;
+      Comments.show('Weiter geht\'s.');
+      render();
+      onDone();
+    }, Math.max(0, durSec) * 1000);
+  },
+
+  // Kurzer Statustext fuer die Karte: waehrend einer Pause der Countdown
+  // bis zum Weiterlaufen, sonst (bei aktivem Auto-Modus) der Countdown
+  // bis zur naechsten Pause. Wird von Stroke's Animationsschleife alle
+  // ~400ms aktualisiert, damit man ihn nicht extra anstossen muss.
+  statusText() {
+    if (S.manualPause.active && this.endsAt) {
+      const left = Math.max(0, Math.ceil((this.endsAt - Date.now()) / 1000));
+      return `⏸ Pause läuft – noch ${left}s`;
+    }
+    if (S.pause.active && this.nextAt) {
+      const left = Math.max(0, Math.ceil((this.nextAt - Date.now()) / 1000));
+      return `nächste Pause in ${left}s`;
+    }
+    return '';
+  },
+
+  toggle(active) {
+    S.pause.active = active;
+    if (active) this.scheduleNext();
+    else this.reset();
+    render();
+  },
+
+  // Raeumt alle Timer auf und beendet eine laufende Pause sofort – ohne
+  // den Ein/Aus-Schalter selbst anzufassen. Wird bei jedem Engine.stop()
+  // aufgerufen (Skriptwechsel, Stop), damit nichts nachlaeuft; ein neuer
+  // Skriptstart ruft danach scheduleNext() wieder auf, falls noch aktiv.
+  reset() {
+    clearTimeout(this.ivlTimer); this.ivlTimer = null;
+    clearTimeout(this.durTimer); this.durTimer = null;
+    this.nextAt = null; this.endsAt = null;
+    S.manualPause.active = false;
+  },
+};
+
+// Manueller Eingriff pausiert die Automatik – und gibt sie danach frei.
+function markManual() {
+  S.auto.manual = true;
+  clearTimeout(S.auto.resumeTimer);
+  if (S.auto.locked) return;
+  S.auto.resumeTimer = setTimeout(() => {
+    if (!S.auto.locked) S.auto.manual = false;
+  }, 5000);
+}
+
+// ═══════════════════════════════════════════════════════════
+// WIEDERGABE
+// ═══════════════════════════════════════════════════════════
+// Zaehlt jeden Wiedergabewunsch. Nur der juengste darf Wirkung entfalten.
+let playToken = 0;
+
+async function playScript(scriptId, { keepUserSettings = null } = {}) {
+  const s = byId(scriptId);
+  if (!s || !S.conn.connected) return;
+
+  Engine.stop();
+  Comments.stop();
+  S.pattern = null;                 // Muster gilt immer nur fuer das laufende Skript
+
+  const token = ++playToken;
+  const first = !S.play.active;
+  S.play.scriptId = scriptId;
+  S.play.active = true;
+  S.play.ohGott = false;
+  if (!S.play.startedAt) S.play.startedAt = Date.now();
+
+  // Erststart oder Auto-Modus: Skript-Defaults übernehmen.
+  // Sonst: die Einstellungen des Nutzers bleiben stehen.
+  const takeDefaults = keepUserSettings === null ? true : !keepUserSettings;
+  if (takeDefaults) {
+    S.ctrl.depthMin = s.depthMin;
+    S.ctrl.depthMax = s.depthMax;
+    if (first && !S.ctrl.userTouchedSpeed) S.ctrl.speed = s.startSpeed;
+  }
+  normalizeCtrl();
+
+  EL.activeScript.textContent = s.name;
+  render();
+
+  const ok = await Dev.start(s.initialVelocity != null
+    ? { velocity: s.initialVelocity, strokeMin: S.ctrl.depthMin, strokeMax: S.ctrl.depthMax }
+    : null);
+  if (token !== playToken) return;          // inzwischen wurde etwas anderes gewaehlt
+  if (!ok) { setStatus('Start fehlgeschlagen', 'error'); return; }
+
+  Dev.setStroke(S.ctrl.depthMin, S.ctrl.depthMax);
+  // Manche Skripte (z.B. Needed Creampie) wollen bewusst mit einer festen,
+  // sehr niedrigen Startgeschwindigkeit beginnen, unabhaengig davon, was
+  // Max Speed gerade eingestellt ist – sonst gaebe es beim Start einen
+  // kurzen Ruck auf die alte Geschwindigkeit, bevor die eigene Choreo im
+  // naechsten Tick uebernimmt.
+  Dev.setVelocity(s.initialVelocity ?? S.ctrl.speed);
+
+  Stats.startTimer();
+  Progress.start();
+  Comments.start(s.comments);
+  Engine.start(scriptId);
+  PauseMode.scheduleNext();
+}
+
+// Nur das Gerät stoppen – Modi laufen weiter. (Für Timer-Pausen.)
+async function stopDevice() {
+  Engine.stop();
+  Progress.stop();
+  await Dev.stop();
+}
+
+// Alles abräumen.
+async function stopAll(showMsg = true) {
+  playToken++;
+  S.play.active = false;
+  S.play.ohGott = false;
+  S.play.scriptId = null;
+  S.play.startedAt = null;
+  S.ai.escalation = 0;
+  S.pattern = null;
+  Engine.stop();
+  Comments.stop();
+  Progress.stop();
+  Stats.stopTimer();
+  Modes.stopAllModes();
+  OhGott.stop();
+  S.auto.level = null;
+  S.auto.manual = true;
+  clearTimeout(S.auto.resumeTimer);
+  await Dev.stop();
+  EL.activeScript.textContent = showMsg ? 'Gestoppt' : 'Kein Skript aktiv';
+  EL.progressText.textContent = '–';
+  hideTimerUI();
+  render();
+  if (showMsg) Comments.show('Gestoppt.');
+}
+
+// ── Fortschrittsbalken: zeigt jetzt echte Laufzeit ─────────
+const Progress = {
+  raf: null, t0: 0,
+  start() { this.stop(); this.t0 = Date.now(); const loop = () => {
+      if (!S.play.active) return;
+      const secs = (Date.now() - this.t0) / 1000;
+      EL.progressBar.style.width = ((secs % 30) / 30 * 100) + '%';
+      EL.progressText.textContent = fmt(secs);
+      this.raf = setTimeout(loop, 250);
+    }; loop(); },
+  stop() { clearTimeout(this.raf); this.raf = null; EL.progressBar.style.width = '0%'; },
+};
+// ═══════════════════════════════════════════════════════════
+// EINFACHE FERNBEDIENUNG
+// Ein vertikaler Doppelregler, der den echten Hub des Geräts
+// abbildet: oben ist oben. Zwei Griffe, kein Knopf.
+// ═══════════════════════════════════════════════════════════
+const Stroke = {
+  el: null, dragging: null, anim: null, phase: 0, pos: 50, lastGraph: 0, lastTrace: 0, lastText: 0, trace: [],
+
+  init() {
+    this.el = EL.strokeTrack;
+    if (!this.el) return;
+
+    // Die Griffe sind reine Grafik (pointer-events:none im CSS).
+    // Jeder Zeiger landet auf der Bahn – kein Capture auf Fremdelementen,
+    // kein Konkurrieren zwischen Kind- und Elternhandler.
+    const down = (e) => {
+      const v = this.valueAt(e.clientY);
+      if (v === null) return;
+      this.dragging = Math.abs(v - S.ctrl.depthMax) <= Math.abs(v - S.ctrl.depthMin) ? 'top' : 'bot';
+      try { this.el.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+      this.move(e);
+    };
+    const move = (e) => { if (this.dragging) { e.preventDefault(); this.move(e); } };
+    const up = (e) => {
+      if (!this.dragging) return;
+      this.dragging = null;
+      try { this.el.releasePointerCapture(e.pointerId); } catch (err) {}
+      if (S.play.active) Dev.setStroke(S.ctrl.depthMin, S.ctrl.depthMax);
+    };
+
+    this.el.addEventListener('pointerdown', down);
+    this.el.addEventListener('pointermove', move);
+    this.el.addEventListener('pointerup', up);
+    this.el.addEventListener('pointercancel', up);
+    this.el.addEventListener('lostpointercapture', up);
+    // Fallback für Browser ohne saubere Capture-Umleitung
+    window.addEventListener('pointerup', up);
+
+    // Tastatur
+    [[EL.strokeHandleTop, 'top'], [EL.strokeHandleBot, 'bot']].forEach(([h, which]) => {
+      if (!h) return;
+      h.tabIndex = 0;
+      h.addEventListener('keydown', (e) => {
+        const d = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+        if (!d) return;
+        e.preventDefault();
+        if (which === 'top') S.ctrl.depthMax = clamp(S.ctrl.depthMax + d, 10, 100);
+        else S.ctrl.depthMin = clamp(S.ctrl.depthMin + d, 0, 90);
+        markManual(); normalizeCtrl(); this.draw(); render();
+        if (S.play.active) Dev.setStroke(S.ctrl.depthMin, S.ctrl.depthMax);
+      });
+    });
+  },
+
+  // null, wenn die Bahn gerade keine Höhe hat (eingeklappt oder versteckt)
+  valueAt(clientY) {
+    const r = this.el.getBoundingClientRect();
+    if (!r.height) return null;
+    return clamp(Math.round((1 - (clientY - r.top) / r.height) * 100), 0, 100);
+  },
+
+  move(e) {
+    const v = this.valueAt(e.clientY);
+    if (v === null) return;
+    markManual();
+    if (this.dragging === 'top') S.ctrl.depthMax = Math.max(v, S.ctrl.depthMin + CFG.MIN_DEPTH_GAP);
+    else S.ctrl.depthMin = Math.min(v, S.ctrl.depthMax - CFG.MIN_DEPTH_GAP);
+    normalizeCtrl();
+    this.draw();
+    if (S.play.active) Dev.setStroke(S.ctrl.depthMin, S.ctrl.depthMax);  // live, gedrosselt durch die Queue
+  },
+
+  draw() {
+    if (!this.el) return;
+    const lo = S.ctrl.depthMin, hi = S.ctrl.depthMax;
+    EL.strokeZone.style.bottom = lo + '%';
+    EL.strokeZone.style.height = (hi - lo) + '%';
+    // Aktive Zone = was das Skript gerade wirklich ansteuert
+    if (EL.strokeActive) {
+      const on = S.play.active && Dev.running && !Engine.paused;
+      EL.strokeActive.style.opacity = on ? '1' : '0';
+      if (on) {
+        EL.strokeActive.style.bottom = S.live.min + '%';
+        EL.strokeActive.style.height = Math.max(0, S.live.max - S.live.min) + '%';
+      }
+    }
+    EL.strokeHandleTop.style.bottom = hi + '%';
+    EL.strokeHandleBot.style.bottom = lo + '%';
+    EL.strokeTopVal.textContent = Math.round(hi) + '%';
+    EL.strokeBotVal.textContent = Math.round(lo) + '%';
+    EL.strokeRangeVal.textContent = Math.round(hi - lo) + '%';
+    EL.strokesPerMin.textContent = this.strokesPerMin();
+  },
+
+  strokesPerMin() {
+    const span = (S.live.max - S.live.min) / 100 * 96;  // mm – tatsaechlich befohlene Zone
+    if (span < 1) return '–';
+    const mmps = 32 + (S.live.speed / 100) * (350 - 32);  // tatsaechlich befohlenes Tempo
+    const cyc = mmps / (2 * span) * 60;
+    // Bei kurzem Hub dominieren Beschleunigen und Bremsen, nicht die
+    // Spitzengeschwindigkeit. Deshalb gedeckelt – bleibt eine Schätzung.
+    return cyc > 300 ? '≳ 300/min' : '≈ ' + Math.round(cyc) + '/min';
+  },
+
+  startAnim() {
+    this.stopAnim();
+    let last = performance.now();
+    const loop = (now) => {
+      const dt = Math.min(0.1, (now - last) / 1000); last = now;
+      const moving = S.play.active && Dev.running && !Engine.paused;
+      if (moving && EL.strokeMarker) {
+        const lo = S.live.min, hi = S.live.max;
+        const span = Math.max(1, (hi - lo) / 100 * 96);
+        const mmps = 32 + (S.live.speed / 100) * (350 - 32);
+        this.phase = (this.phase + dt * Math.min(5, mmps / (2 * span))) % 1;
+        const tri = this.phase < 0.5 ? this.phase * 2 : 2 - this.phase * 2;
+        this.pos = lo + tri * (hi - lo);
+        EL.strokeMarker.style.bottom = this.pos + '%';
+        EL.strokeMarker.style.opacity = '1';
+      } else if (EL.strokeMarker) {
+        EL.strokeMarker.style.opacity = '0';
+      }
+      // Positionsspur abtasten – das ergibt die Zickzack-Kurve
+      if (now - this.lastTrace > 40) {
+        this.lastTrace = now;
+        this.trace.push({ t: Date.now(), p: moving ? this.pos : null });
+        const cut = Date.now() - HIST_MS;
+        while (this.trace.length && this.trace[0].t < cut) this.trace.shift();
+      }
+      if (now - this.lastGraph > 66) { this.lastGraph = now; this.drawGraph(); }
+      // Tempo-Anzeige lief bisher nur bei Klicks/Slidern mit – jetzt
+      // alle ~400ms mit den echten Live-Werten, damit man die
+      // tatsaechliche Variation von Skript/Rhythmus auch sieht.
+      if (now - this.lastText > 400) {
+        this.lastText = now;
+        if (EL.strokesPerMin) EL.strokesPerMin.textContent = this.strokesPerMin();
+        if (EL.pauseStatus) EL.pauseStatus.textContent = PauseMode.statusText();
+      }
+      this.anim = requestAnimationFrame(loop);
+    };
+    this.anim = requestAnimationFrame(loop);
+  },
+  stopAnim() { if (this.anim) cancelAnimationFrame(this.anim); this.anim = null; },
+
+  // Live-Ansicht der letzten 30 Sekunden.
+  // Hinten blass die befohlene Zone, vorne die Positionskurve –
+  // die Zickzack-Form, die das Skript gerade fährt. Rechts ist jetzt.
+  drawGraph() {
+    const cv = EL.strokeGraph;
+    if (!cv || !cv.clientWidth) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth, H = cv.clientHeight || 120;
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    const pad = 4;
+    const y = p => H - pad - (p / 100) * (H - 2 * pad);
+    const now = Date.now();
+    const x = t => W - ((now - t) / HIST_MS) * W;
+
+    // Nutzergrenzen
+    ctx.setLineDash([3, 4]); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(100,116,139,0.55)';
+    [S.ctrl.depthMin, S.ctrl.depthMax].forEach(p => {
+      ctx.beginPath(); ctx.moveTo(0, y(p)); ctx.lineTo(W, y(p)); ctx.stroke();
+    });
+    ctx.setLineDash([]);
+
+    // Befohlene Zone, blass im Hintergrund
+    const h = S.live.hist;
+    for (let i = 0; i < h.length - 1; i++) {
+      const a = h[i], x0 = Math.max(0, x(a.t)), x1 = Math.max(0, x(h[i + 1].t));
+      if (x1 <= 0) continue;
+      ctx.fillStyle = 'rgba(129,140,248,0.16)';
+      ctx.fillRect(x0, y(a.max), Math.max(1, x1 - x0), y(a.min) - y(a.max));
+    }
+
+    // Positionskurve
+    const tr = this.trace;
+    if (tr.length > 1) {
+      ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(192,132,252,0.95)';
+      ctx.beginPath();
+      let started = false;
+      for (const pt of tr) {
+        if (pt.p === null) { started = false; continue; }
+        const px = x(pt.t);
+        if (px < 0) continue;
+        if (!started) { ctx.moveTo(px, y(pt.p)); started = true; }
+        else ctx.lineTo(px, y(pt.p));
+      }
+      ctx.stroke();
+    }
+
+    // Jetzt-Punkt
+    if (S.play.active && Dev.running && !Engine.paused) {
+      ctx.fillStyle = '#34d399';
+      ctx.beginPath(); ctx.arc(W - 3, y(this.pos), 3.5, 0, Math.PI * 2); ctx.fill();
+    }
+  },
+};
+
+// ═══════════════════════════════════════════════════════════
+// KLAPPBARE KARTEN
+// Jede Karte bekommt eine Kopfzeile zum Auf- und Zuklappen.
+// Zustand wird gemerkt.
+// ═══════════════════════════════════════════════════════════
+const Fold = {
+  state: {},
+  init() {
+    this.state = Store.get('hcFolded', {});
+    document.querySelectorAll('.card').forEach((card, i) => {
+      const title = card.querySelector('.card-title');
+      if (!title) return;
+      const key = card.id || ('card' + i);
+      card.dataset.foldKey = key;
+
+      // Inhalt einsammeln und in einen Körper packen
+      const body = document.createElement('div');
+      body.className = 'card-body';
+      let n = title.nextSibling;
+      while (n) { const next = n.nextSibling; body.appendChild(n); n = next; }
+      card.appendChild(body);
+
+      // Titel klickbar machen
+      title.setAttribute('role', 'button');
+      title.tabIndex = 0;
+      title.classList.add('foldable');
+      const chev = document.createElement('span');
+      chev.className = 'chev';
+      chev.textContent = '▾';
+      title.appendChild(chev);
+
+      const toggle = () => this.set(key, !this.isOpen(key));
+      title.addEventListener('click', toggle);
+      title.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+
+      this.apply(key);
+    });
+  },
+  isOpen(key) { return this.state[key] !== false; },
+  apply(key) {
+    const card = document.querySelector(`[data-fold-key="${key}"]`);
+    if (!card) return;
+    const open = this.isOpen(key);
+    card.classList.toggle('folded', !open);
+    card.querySelector('.card-title').setAttribute('aria-expanded', String(open));
+  },
+  set(key, open) {
+    this.state[key] = open;
+    Store.set('hcFolded', this.state);
+    this.apply(key);
+    if (open && key === 'liveCard') Stroke.draw();
+  },
+  setAll(open) {
+    document.querySelectorAll('[data-fold-key]').forEach(c => { this.state[c.dataset.foldKey] = open; this.apply(c.dataset.foldKey); });
+    Store.set('hcFolded', this.state);
+    if (open) Stroke.draw();
+  },
+  allOpen() { return [...document.querySelectorAll('[data-fold-key]')].every(c => this.isOpen(c.dataset.foldKey)); },
+};
+
+// ═══════════════════════════════════════════════════════════
+// MUSTER – parametrische Bewegungsformen
+// Jedes Muster ist ein Generator, der Schritte liefert.
+// f/dLo/dHi sind Anteile des erlaubten Fensters (0–1),
+// deshalb respektiert jedes Muster automatisch deine Regler.
+function applyMode() {
+  const all = Fold.allOpen();
+  EL.btnSimple.textContent = all ? '▴ Alles zu' : '▾ Alles auf';
+}
+
+// ═══════════════════════════════════════════════════════════
+// SPALTEN-LAYOUT
+// Feste Zuordnung statt Fließsatz – damit steht jede Karte da,
+// wo sie stehen soll, und nicht da, wo der Umbruch sie hinwirft.
+// ═══════════════════════════════════════════════════════════
+const LAYOUT = {
+  1: [['connCard','scriptsCard','liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard','modesCard','happyEndCard','statsCard']],
+  2: [['connCard','scriptsCard','statsCard','modesCard'],
+      ['liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard','happyEndCard']],
+  3: [['connCard','scriptsCard'],
+      ['liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard'],
+      ['statsCard','modesCard','happyEndCard']],
+  4: [['connCard'],
+      ['scriptsCard'],
+      ['liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard'],
+      ['statsCard','modesCard','happyEndCard']],
+};
+
+const Layout = {
+  cols: 0,
+  count() {
+    const w = window.innerWidth;
+    return w >= 2100 ? 4 : w >= 1500 ? 3 : w >= 900 ? 2 : 1;
+  },
+  apply(force) {
+    const n = this.count();
+    if (n === this.cols && !force) return;
+    this.cols = n;
+    const app = document.getElementById('app');
+    if (!app) return;
+    const plan = LAYOUT[n] || LAYOUT[1];
+    // Vorhandene Spalten leeren, Karten behalten ihre Listener beim Umhängen
+    app.querySelectorAll('.col').forEach(c => c.remove());
+    plan.forEach(ids => {
+      const col = document.createElement('div');
+      col.className = 'col';
+      ids.forEach(id => { const el = document.getElementById(id); if (el) col.appendChild(el); });
+      app.appendChild(col);
+    });
+    // Canvas-Breiten ändern sich mit der Spaltenbreite
+    if (typeof Stroke !== 'undefined') Stroke.draw();
+    if (typeof Stats !== 'undefined') Stats.draw();
+  },
+  init() {
+    this.apply(true);
+    let t = null;
+    window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => this.apply(), 150); });
+  },
+};
+// Beat und andere Generatoren teilen sich diesen Ausschalter.
+function stopPattern() {
+  S.pattern = null;
+  Engine.stop();
+  if (S.play.active) Engine.start(S.play.scriptId);
+}
+// ═══════════════════════════════════════════════════════════
+// OH GOTT
+// ═══════════════════════════════════════════════════════════
+const OhGott = {
+  timer: null,
+  texts: ['Ich spüre dich pulsieren!','Zieh ihn nicht raus!','Oh Gott, bist du hart!','Bitte hör nicht auf.','Komm tief in mich.','Ich halt dich fest – komm.','Nicht aufhören. Niemals.','Ich fühl dich zittern.','Komm in mich. Jetzt.','Lass es raus. Alles.','Spür wie ich dich melke.','Kein Entkommen. Komm.'],
+
+  async run() {
+    if (!S.conn.connected) return;
+    Stats.recordOrgasm();
+    Modes.endChallenge(true);
+
+    Engine.stop(); Comments.stop(); await Dev.stop();
+
+    S.play.active = true;
+    S.play.ohGott = true;
+    S.play.scriptId = null;
+    EL.activeScript.textContent = 'Oh Gott…';
+    render();
+
+    const ok = await Dev.start();
+    if (!ok) return;
+
+    Stats.startTimer();
+    Progress.start();
+    Comments.startFixed(this.texts, 8000);
+    this.runFullPhase();
+  },
+
+  // Rhythmus 1: voller Hub, von ganz oben bis ganz unten (die vom Nutzer
+  // gesetzte Oh-Gott-Zone, per Default 0–100%). Laeuft fuer GENAU
+  // S.rhythm.segDur Sekunden – das Tempo ist davon bewusst UNABHAENGIG
+  // (fester sanfter Bereich), da eine Zone im HAMP-Modus ohnehin frei
+  // oszilliert: wie oft sie das in der Zeit schafft, ist Nebensache.
+  // Rhythmus aendert also nur, wie LANGE eine Phase dauert, nie das Tempo.
+  runFullPhase() {
+    if (!S.play.ohGott) return;
+    const durMs = Math.max(300, S.rhythm.segDur * 1000);
+    Dev.setStroke(S.og.dMin, S.og.dMax);
+    Dev.setVelocity(rnd(6, 12));
+    this.timer = setTimeout(() => this.afterPhase(() => this.runTipPhase()), durMs);
+  },
+
+  // Rhythmus 2: vorne die Spitze – oberes Viertel der Zone. Laeuft
+  // ebenfalls fuer genau S.rhythm.segDur Sekunden, dann zurueck zu
+  // Rhythmus 1. Stellst du den Regler auf 20s, sind es 20s oben, 20s
+  // unten; auf 1s entsprechend im Sekundentakt.
+  runTipPhase() {
+    if (!S.play.ohGott) return;
+    const span = clamp(Math.max(8, (S.og.dMax - S.og.dMin) * 0.25), 1, S.og.dMax - S.og.dMin);
+    const tipLo = S.og.dMax - span;
+    const durMs = Math.max(300, S.rhythm.segDur * 1000);
+    Dev.setStroke(tipLo, S.og.dMax);
+    Dev.setVelocity(rnd(6, 12));
+    this.timer = setTimeout(() => this.afterPhase(() => this.runFullPhase()), durMs);
+  },
+
+  // Zwischen den beiden Rhythmen bleibt die optionale Pause erhalten
+  // (Slider "Pause" in den Oh-Gott-Einstellungen) – wie vorher eine
+  // Wahrscheinlichkeit, kein Zwang bei jedem Wechsel.
+  async afterPhase(next) {
+    if (!S.play.ohGott) return;
+    if (S.og.pause > 0 && Math.random() < 0.5) {
+      await Dev.stop();
+      await delay(S.og.pause * 1000);
+      if (!S.play.ohGott) return;
+      await Dev.start();
+      Comments.show('…weiter.');
+    }
+    next();
+  },
+
+  stop() { clearTimeout(this.timer); this.timer = null; },
+};
+
+// ═══════════════════════════════════════════════════════════
+// KOMMENTARE + KI
+// ═══════════════════════════════════════════════════════════
+const CHARACTERS = {
+  zaertlich: { 0:['Ich spür dich so gut.','Bleib bei mir.','Du bist so sanft.','So schön.'],
+               1:['Du machst mich wahnsinnig.','Ich will mehr von dir.','Bitte hör nicht auf.','Du fühlst dich so gut an.'],
+               2:['Ich kann nicht mehr warten.','Ich will dich so tief in mir.','Mach mich fertig.'],
+               3:['Komm in mich. Bitte.','Gib mir alles. Jetzt.','Ich halte dich fest – komm.'] },
+  dominant:  { 0:['Du gehörst mir.','Ich bestimme wann du kommst.','Kein Entkommen.','Tu was ich sage.'],
+               1:['Härter. Jetzt.','Du kannst nicht aufhören.','Ich merk wie du zitterst.'],
+               2:['Du bist meins. Komplett.','Ich lass dich nicht raus.','Kein Erbarmen. Weiter.'],
+               3:['Jetzt. Sofort. Komm.','Alles gehört mir. Auch das.','Komm. Auf Befehl. Jetzt.'] },
+  dirty:     { 0:['Ich will ihn in mir. Jetzt.','Du machst mich so nass.','Ich bin so geil auf dich.'],
+               1:['Fick mich hart und tief!','Harder. Deeper. Don\'t stop.','Ich spür dich im Bauch.'],
+               2:['Jeder Tropfen gehört mir.','Fick mich bis nichts mehr kommt.'],
+               3:['Komm. Fick mich voll.','Füll mich. Jetzt sofort.','Komm in mich. Tief. Alles.'] },
+};
+
+const Comments = {
+  timer: null, aiTimer: null, pool: [], used: new Set(),
+
+  escalation() {
+    if (!S.play.startedAt) return 0;
+    const m = (Date.now() - S.play.startedAt) / 60000;
+    return m >= 15 ? 3 : m >= 10 ? 2 : m >= 5 ? 1 : 0;
+  },
+
+  buildPool(scriptComments) {
+    S.ai.escalation = this.escalation();
+    return [...scriptComments, ...(CHARACTERS[S.ai.character][S.ai.escalation] || [])];
+  },
+
+  start(scriptComments) {
+    this.stop();
+    this.pool = this.buildPool(scriptComments);
+    this.used = new Set();
+    this.show(this.pool[Math.floor(Math.random() * this.pool.length)]);
+    this.timer = setInterval(() => {
+      this.pool = this.buildPool(scriptComments);
+      if (this.used.size >= this.pool.length) this.used.clear();
+      let i, tries = 0;
+      do { i = Math.floor(Math.random() * this.pool.length); tries++; } while (this.used.has(i) && tries < 25);
+      this.used.add(i);
+      this.show(this.pool[i]);
+    }, CFG.COMMENT_MS);
+    if (S.ai.on) this.scheduleAI();
+  },
+
+  startFixed(list, every) {
+    this.stop();
+    const shuffled = [...list].sort(() => Math.random() - 0.5);
+    let i = 0;
+    const next = () => { if (!S.play.active) return; this.show(shuffled[i++ % shuffled.length]); this.timer = setTimeout(next, every); };
+    next();
+  },
+
+  stop() { clearInterval(this.timer); clearTimeout(this.timer); this.timer = null; clearTimeout(this.aiTimer); this.aiTimer = null; },
+
+  show(text) {
+    if (!text) return;
+    const box = EL.claudeComment;
+    box.textContent = '';
+    let i = 0;
+    const type = () => {
+      if (i < text.length) {
+        box.innerHTML = text.slice(0, ++i).replace(/[<>&]/g, c => ({ '<':'&lt;','>':'&gt;','&':'&amp;' }[c])) + '<span class="typing-cursor"></span>';
+        setTimeout(type, 28 + Math.random() * 18);
+      } else { box.textContent = text; }
+    };
+    type();
+  },
+
+  scheduleAI() {
+    clearTimeout(this.aiTimer);
+    if (!S.ai.on || !S.play.active) return;
+    this.aiTimer = setTimeout(async () => { await this.fetchAI(); this.scheduleAI(); }, rnd(CFG.AI_MS[0], CFG.AI_MS[1]));
+  },
+
+  // Läuft über den Worker. Der API-Key darf niemals im Browser liegen.
+  async fetchAI() {
+    if (!S.ai.on || !S.play.active) return;
+    const s = byId(S.play.scriptId);
+    try {
+      const r = await fetch(CFG.PROXY + CFG.AI_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ character: S.ai.character, escalation: this.escalation(), script: s ? s.name : 'frei' }),
+      });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      const text = (d && (d.text || d.comment)) || '';
+      if (text) this.show(String(text).trim());
+    } catch (e) {
+      S.ai.on = false;
+      render();
+      toast('KI-Endpunkt nicht erreichbar – im Worker /ai anlegen.');
+    }
+  },
+};
+
+// ═══════════════════════════════════════════════════════════
+// MODI – jeder Modus hat ein Boolean-Flag, keine Timer-IDs als Zustand
+// ═══════════════════════════════════════════════════════════
+const TIMER_PHASES = [
+  { name:'Edging Stamm', id:'edging_stamm', dur:120 },
+  { name:'Pause',        id:null,           dur:20  },
+  { name:'Edging Top',   id:'edging_top',   dur:90  },
+  { name:'Pause',        id:null,           dur:20  },
+  { name:'Deep Seeding', id:'deep_seeding', dur:60  },
+  { name:'Pause',        id:null,           dur:30  },
+  { name:'Milking Hard', id:'milking_hard', dur:60  },
+];
+const COUNTDOWN_PHASES = [
+  { id:'pronebone',     name:'Pronebone',     w:0.18, from:8,  to:18 },
+  { id:'edging_wurzel', name:'Edging Wurzel', w:0.14, from:15, to:25 },
+  { id:'edging_stamm',  name:'Edging Stamm',  w:0.16, from:20, to:32 },
+  { id:'keep_riding',   name:'Keep Riding',   w:0.12, from:22, to:35 },
+  { id:'edging_top',    name:'Edging Top',    w:0.12, from:28, to:42 },
+  { id:'deepthroat',    name:'Deepthroat',    w:0.10, from:35, to:52 },
+  { id:'deep_seeding',  name:'Deep Seeding',  w:0.09, from:42, to:62 },
+  { id:'squat_ride',    name:'Squat Ride',    w:0.05, from:55, to:72 },
+  { id:'milking_hard',  name:'Milking Hard',  w:0.04, from:65, to:85 },
+];
+const CHALLENGE_PHASES = [
+  { id:'edging_stamm', name:'Edging Stamm', from:28, to:42,  dur:25 },
+  { id:'edging_top',   name:'Edging Top',   from:38, to:55,  dur:20 },
+  { id:'keep_riding',  name:'Keep Riding',  from:48, to:65,  dur:18 },
+  { id:'deepthroat',   name:'Deepthroat',   from:58, to:75,  dur:15 },
+  { id:'deep_seeding', name:'Deep Seeding', from:68, to:85,  dur:15 },
+  { id:'squat_ride',   name:'Squat Ride',   from:75, to:92,  dur:12 },
+  { id:'milking_hard', name:'Milking Hard', from:82, to:100, dur:10 },
+  { id:'ich_komme',    name:'Ich komme!',   from:88, to:100, dur:Infinity },
+];
+
+function showTimerUI() { EL.timerInline.style.display = 'block'; EL.phaseInline.style.display = 'block'; EL.btnSkip.style.display = 'block'; }
+function hideTimerUI() { EL.timerInline.style.display = 'none'; EL.phaseInline.style.display = 'none'; }
+
+const Modes = {
+  tick: null, phaseIdx: 0, phaseLeft: 0, total: 0, left: 0, durs: [], elapsed: 0,
+  randomTimer: null, highScore: Store.get('hcHighScore', 0),
+
+  stopAllModes() {
+    clearInterval(this.tick); this.tick = null;
+    clearTimeout(this.randomTimer); this.randomTimer = null;
+    S.modes.random = S.modes.timer = S.modes.countdown = S.modes.challenge = false;
+    hideTimerUI();
+    EL.countdownPicker.style.display = 'none';
+  },
+
+  // ── Zufall ──
+  // Eine einzige Kette. `randomToken` invalidiert alte Läufe, damit
+  // ein Skip nicht eine zweite parallele Schleife startet.
+  randomToken: 0,
+  toggleRandom() {
+    if (S.modes.random) { S.modes.random = false; this.randomToken++; clearTimeout(this.randomTimer); this.randomTimer = null; render(); return; }
+    if (!S.conn.connected) return;
+    this.stopAllModes();
+    S.modes.random = true; render();
+    this.randomNext();
+  },
+  async randomNext() {
+    const token = ++this.randomToken;
+    clearTimeout(this.randomTimer);
+    if (!S.modes.random) return;
+    const ids = SCRIPTS.map(s => s.id).filter(id => id !== S.play.scriptId);
+    await playScript(ids[Math.floor(Math.random() * ids.length)]);
+    if (!S.modes.random || token !== this.randomToken) return;
+    this.randomTimer = setTimeout(() => this.randomNext(), rnd(10000, 35000));
+  },
+
+  // ── Timer-Zyklus ──
+  toggleTimer() {
+    if (S.modes.timer) { this.stopAllModes(); stopAll(); return; }
+    if (!S.conn.connected) return;
+    this.stopAllModes();
+    S.modes.timer = true; this.phaseIdx = 0; render(); showTimerUI();
+    this.runTimerPhase();
+    this.tick = setInterval(async () => {
+      if (!S.modes.timer) return;
+      this.phaseLeft--;
+      EL.timerInline.textContent = fmt(this.phaseLeft);
+      const ph = TIMER_PHASES[this.phaseIdx];
+      if (ph.id && this.phaseLeft > 0 && !S.auto.manual && !S.auto.locked) {
+        const p = clamp((ph.dur - this.phaseLeft) / ph.dur, 0, 1);
+        const lo = S.ctrl.speedMin, hi = Math.max(lo + 5, S.ctrl.speed);
+        Dev.setVelocity(Math.round(lo + (hi - lo) * p));
+      }
+      if (this.phaseLeft <= 0) { this.phaseIdx = (this.phaseIdx + 1) % TIMER_PHASES.length; await this.runTimerPhase(); }
+    }, 1000);
+  },
+
+  async runTimerPhase() {
+    if (!S.modes.timer) return;
+    const ph = TIMER_PHASES[this.phaseIdx];
+    this.phaseLeft = ph.dur;
+    EL.phaseInline.textContent = '▸ ' + ph.name.toUpperCase();
+    EL.timerInline.textContent = fmt(ph.dur);
+    if (ph.id) {
+      await playScript(ph.id, { keepUserSettings: false });
+    } else {
+      await stopDevice();          // ← nur das Gerät. Der Zyklus lief hier früher tot.
+      Comments.show('Pause – atme durch.');
+    }
+  },
+
+  // ── Countdown ──
+  async startCountdown(mins) {
+    if (!S.conn.connected) return;
+    this.stopAllModes();
+    S.modes.countdown = true; render(); showTimerUI();
+    this.total = this.left = mins * 60;
+    this.phaseIdx = 0;
+    this.durs = COUNTDOWN_PHASES.map(p => Math.round(p.w * this.total));
+    this.durs[this.durs.length - 1] += this.total - this.durs.reduce((a, b) => a + b, 0);
+    this.phaseLeft = this.durs[0];
+    await this.cdPhase(0);
+    this.tick = setInterval(async () => {
+      if (!S.modes.countdown) return;
+      this.left--; this.phaseLeft--;
+      EL.timerInline.textContent = fmt(this.left);
+      if (!S.auto.manual) {
+        const ph = COUNTDOWN_PHASES[this.phaseIdx], d = this.durs[this.phaseIdx];
+        const p = clamp((d - this.phaseLeft) / Math.max(1, d), 0, 1);
+        S.ctrl.speed = Math.round(ph.from + (ph.to - ph.from) * p);
+        normalizeCtrl(); render();
+        Dev.setVelocity(S.ctrl.speed);
+      }
+      if (this.phaseLeft <= 0 && this.phaseIdx < COUNTDOWN_PHASES.length - 1) {
+        this.phaseIdx++; this.phaseLeft = this.durs[this.phaseIdx]; await this.cdPhase(this.phaseIdx);
+      }
+      if (this.left <= 0) {
+        S.modes.countdown = false; clearInterval(this.tick); this.tick = null; hideTimerUI(); render();
+        await playScript('milking_hard', { keepUserSettings: false });
+        S.ctrl.speed = 90; render(); Dev.setVelocity(90);
+        EL.happyEndCard.style.display = 'block';
+        EL.happyEndCard.scrollIntoView({ behavior: 'smooth' });
+      }
+    }, 1000);
+  },
+
+  async cdPhase(i) {
+    if (!S.modes.countdown) return;
+    const ph = COUNTDOWN_PHASES[i];
+    await playScript(ph.id, { keepUserSettings: false });
+    S.ctrl.speed = ph.from; normalizeCtrl(); render();
+    Dev.setVelocity(ph.from);
+    EL.phaseInline.textContent = '▸ ' + ph.name.toUpperCase();
+  },
+
+  // ── Ausdauer ──
+  async toggleChallenge() {
+    if (S.modes.challenge) { this.endChallenge(false); return; }
+    if (!S.conn.connected) return;
+    this.stopAllModes();
+    S.modes.challenge = true; this.elapsed = 0; this.phaseIdx = 0;
+    this.phaseLeft = CHALLENGE_PHASES[0].dur;
+    render(); showTimerUI();
+    await this.chPhase(0);
+    this.tick = setInterval(async () => {
+      if (!S.modes.challenge) return;
+      this.elapsed++; this.phaseLeft--;
+      EL.challengeScore.textContent = fmt(this.elapsed);
+      EL.timerInline.textContent = fmt(this.elapsed);
+      const ph = CHALLENGE_PHASES[this.phaseIdx];
+      if (!S.auto.manual && isFinite(ph.dur)) {
+        const p = clamp((ph.dur - this.phaseLeft) / ph.dur, 0, 1);
+        S.ctrl.speed = Math.round(ph.from + (ph.to - ph.from) * p);
+        normalizeCtrl(); render(); Dev.setVelocity(S.ctrl.speed);
+      }
+      if (this.phaseLeft <= 0) {
+        if (this.phaseIdx < CHALLENGE_PHASES.length - 1) {
+          this.phaseIdx++; this.phaseLeft = CHALLENGE_PHASES[this.phaseIdx].dur; await this.chPhase(this.phaseIdx);
+        } else { this.phaseLeft = Infinity; Comments.show('Kein Entkommen mehr. 💀'); }
+      }
+    }, 1000);
+  },
+
+  async chPhase(i) {
+    if (!S.modes.challenge) return;
+    const ph = CHALLENGE_PHASES[i];
+    await playScript(ph.id, { keepUserSettings: false });
+    S.ctrl.speed = ph.from; normalizeCtrl(); render(); Dev.setVelocity(ph.from);
+    EL.phaseInline.textContent = '▸ ' + ph.name.toUpperCase();
+    const taunts = ['Noch geht es. 😏','Schon warm?','Das war erst der Anfang.','Immer noch dabei?','Beeindruckend. Fast.','Jetzt wird es ernst.','Du kannst nicht aufhören.','Kein Erbarmen. 💀'];
+    Comments.show(taunts[Math.min(i, taunts.length - 1)]);
+  },
+
+  endChallenge(gaveUp) {
+    if (!S.modes.challenge) return;
+    S.modes.challenge = false;
+    clearInterval(this.tick); this.tick = null;
+    const t = this.elapsed;
+    if (t > this.highScore) { this.highScore = t; Store.set('hcHighScore', t); }
+    if (t > 5) Records.save(t);
+    EL.challengeScore.textContent = (gaveUp ? '🏳 Aufgegeben nach ' : 'Session: ') + fmt(t) + ' · Rekord: ' + fmt(this.highScore);
+    this.elapsed = 0;
+    hideTimerUI(); Records.render(); render();
+  },
+
+  skip() {
+    if (S.modes.timer)     { this.phaseLeft = 1; return; }
+    if (S.modes.challenge) { this.phaseLeft = 1; return; }
+    if (S.modes.countdown) { this.phaseLeft = 1; return; }
+    if (S.modes.random)    { this.randomNext(); return; }
+    if (S.play.scriptId) {
+      const ids = SCRIPTS.map(s => s.id);
+      playScript(ids[(ids.indexOf(S.play.scriptId) + 1) % ids.length]);
+    }
+  },
+};
+
+// ── Bestenliste ────────────────────────────────────────────
+const Records = {
+  save(secs) {
+    const r = Store.get('hcRecords', []);
+    const now = new Date();
+    r.push({ t: secs, date: now.toLocaleDateString('de-DE', { day:'2-digit', month:'2-digit' }) + ' ' + now.toLocaleTimeString('de-DE', { hour:'2-digit', minute:'2-digit' }) });
+    r.sort((a, b) => b.t - a.t);
+    Store.set('hcRecords', r.slice(0, 10));
+  },
+  render() {
+    const r = Store.get('hcRecords', []);
+    EL.challengeRecords.style.display = r.length ? 'block' : 'none';
+    const medals = ['🥇','🥈','🥉'];
+    EL.challengeRecordList.innerHTML = r.map((x, i) =>
+      `<div style="display:flex;justify-content:space-between;opacity:${i === 0 ? 1 : 0.7}"><span>${medals[i] || (i + 1) + '.'} ${x.date}</span><span style="color:var(--accent)">${fmt(x.t)}</span></div>`).join('');
+  },
+};
+
+// ═══════════════════════════════════════════════════════════
+// STATISTIKEN – Session und Gesamt sind jetzt getrennt
+// ═══════════════════════════════════════════════════════════
+const Stats = {
+  timer: null, saveTick: 0,
+  total: Store.get('hcStatTime', 0),
+  orgasms: Store.get('hcStatOrgasms', 0),
+  usage: Store.get('hcStatScripts', {}),
+  session: 0, samples: [], graph: { speed: [], depth: [] },
+
+  startTimer() {
+    if (this.timer) return;
+    this.timer = setInterval(() => {
+      if (!S.play.active) return;
+      this.total++; this.session++;
+      this.samples.push(S.ctrl.speed);
+      this.graph.speed.push(S.ctrl.speed);
+      this.graph.depth.push(S.ctrl.depthMax);
+      if (this.graph.speed.length > 600) { this.graph.speed.shift(); this.graph.depth.shift(); }
+      if (S.play.scriptId) this.usage[S.play.scriptId] = (this.usage[S.play.scriptId] || 0) + 1;
+      if (++this.saveTick % 10 === 0) this.persist();   // statt 3× pro Sekunde
+      this.update(); this.draw();
+    }, 1000);
+  },
+  stopTimer() { clearInterval(this.timer); this.timer = null; this.persist(); },
+  persist() { Store.set('hcStatTime', this.total); Store.set('hcStatOrgasms', this.orgasms); Store.set('hcStatScripts', this.usage); },
+  recordOrgasm() { this.orgasms++; this.persist(); this.update(); },
+
+  update() {
+    EL.statSessionTime.textContent = fmt(this.session);
+    EL.statTime.textContent = fmt(this.total);
+    EL.statOrgasms.textContent = this.orgasms;
+    const avg = this.samples.length ? Math.round(this.samples.reduce((a, b) => a + b, 0) / this.samples.length) : 0;
+    EL.statAvgSpeed.textContent = avg ? avg + '%' : '–';
+    let topId = null, top = 0;
+    for (const [id, n] of Object.entries(this.usage)) if (n > top) { top = n; topId = id; }
+    EL.statTopScript.textContent = topId ? (byId(topId)?.name || topId) : '–';
+  },
+
+  draw() {
+    const cv = EL.sessionGraph; if (!cv) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth || 400, H = 80;
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const line = (data, color) => {
+      if (data.length < 2) return;
+      ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 2;
+      data.forEach((v, i) => { const x = i / (data.length - 1) * W, y = H - v / 100 * (H - 8) - 4; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+      ctx.stroke();
+    };
+    line(this.graph.speed, '#818cf8');
+    line(this.graph.depth, '#34d399');
+  },
+
+  reset() {
+    this.total = 0; this.orgasms = 0; this.usage = {}; this.session = 0;
+    this.samples = []; this.graph = { speed: [], depth: [] };
+    Store.del('hcHighScore'); Store.del('hcRecords');
+    Modes.highScore = 0;
+    this.persist(); this.update(); this.draw(); Records.render();
+    EL.challengeScore.textContent = '';
+  },
+};
+
+// ═══════════════════════════════════════════════════════════
+// VERBINDUNG + GESUNDHEITSPRÜFUNG
+// ═══════════════════════════════════════════════════════════
+async function connect() {
+  const key = EL.keyInput.value.trim();
+  if (!key) { setStatus('Bitte Connection Key eingeben', 'error'); return; }
+  S.conn.key = key;
+  setStatus('Verbinde…', '');
+  EL.btnConnect.disabled = true;
+  const res = await api('/info');
+  EL.btnConnect.disabled = false;
+  if (!res.ok) { S.conn.connected = false; setStatus('Ungültiger Key oder Gerät offline', 'error'); return; }
+
+  const info = res.result || {};
+  const fw = info.fwVersion || info.fw_version || '?';
+  const fwStatus = info.fwStatus !== undefined ? info.fwStatus : info.fw_status;
+  S.conn.connected = true;
+  Store.set('hcKey', key);
+  setStatus('Verbunden ✓ · FW ' + fw, 'connected');
+  if (fwStatus === 2) toast('Firmware-Update erforderlich – handyfeeling.com');
+  enableAll(true);
+  startHealth();
+}
+
+function enableAll(on) {
+  ['btnOhGott','btnChallenge','btnRandom','btnTimer','btnCountdown',]
+    .forEach(id => { if (EL[id]) EL[id].disabled = !on; });
+  document.querySelectorAll('.script-btn').forEach(b => b.disabled = !on);
+}
+
+let healthTimer = null;
+function startHealth() {
+  clearInterval(healthTimer);
+  healthTimer = setInterval(async () => {
+    if (!S.conn.key || document.hidden) return;
+    const r = await api('/connected');
+    if (r.ok) {
+      const c = r.result;
+      const isConn = (c && (c.connected !== undefined ? c.connected : c.data && c.data.connected)) !== false;
+      if (isConn && !S.conn.connected) { S.conn.connected = true; setStatus('Wieder verbunden ✓', 'connected'); enableAll(true); }
+      else if (!isConn && S.conn.connected) { S.conn.connected = false; setStatus('Gerät offline', 'error'); Engine.stop(); }
+    }
+  }, CFG.HEALTH_MS);
+}
+
+// ═══════════════════════════════════════════════════════════
+// FERNBEDIENUNG + BEFEHLE
+// ═══════════════════════════════════════════════════════════
+let wakeLock = null;
+async function acquireWakeLock() {
+  try { if ('wakeLock' in navigator && S.play.active) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+function releaseWakeLock() { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }
+
+window.addEventListener('pagehide', () => { if (S.play.active) Dev.stopBeacon(); });
+window.addEventListener('beforeunload', () => { if (S.play.active) Dev.stopBeacon(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) releaseWakeLock();
+  else if (S.play.active) acquireWakeLock();
+});
+
+// ═══════════════════════════════════════════════════════════
+// INITIALISIERUNG
+// ═══════════════════════════════════════════════════════════
+function buildScripts() {
+  const grid = EL.scriptsGrid;
+  SCRIPTS.forEach(s => {
+    const b = document.createElement('button');
+    b.className = 'script-btn'; b.id = 'btn_' + s.id; b.disabled = true;
+    b.innerHTML = `<span class="s-icon">${s.icon}</span><span class="s-name">${s.name}</span><span class="s-desc">${s.desc}</span>`;
+    b.addEventListener('click', () => {
+      if (!S.conn.connected) { setStatus('Bitte zuerst verbinden', 'error'); setTimeout(() => setStatus('Nicht verbunden', ''), 2000); return; }
+      S.ctrl.userTouchedSpeed = false;
+      playScript(s.id);
+    });
+    grid.appendChild(b);
+  });
+  EL.scriptsGrid.querySelectorAll('[id]').forEach(el => EL[el.id] = el);
+}
+
+let sliderTimer = null;
+// Die Tiefe kommt jetzt ausschliesslich aus dem Hub-Balken.
+// Hier bleiben Min und Max Speed – damit laesst sich ein Skript
+// weiterlaufen lassen und nur das Tempofenster verschieben.
+function onSliderInput() {
+  markManual();
+  S.ctrl.speed    = +EL.speedSlider.value;
+  S.ctrl.speedMin = +EL.speedMinSlider.value;
+  S.ctrl.userTouchedSpeed = true;
+  normalizeCtrl();
+  EL.speedVal.textContent = Math.round(S.ctrl.speed) + '%';
+  EL.speedMinVal.textContent = Math.round(S.ctrl.speedMin) + '%';
+  Stroke.draw();
+  clearTimeout(sliderTimer);
+  sliderTimer = setTimeout(() => {
+    render();
+    // Nur im Leerlauf (kein Choreo, ausserhalb der Auto-Variation) sofort
+    // einen festen Wert schicken – sonst gaebe es hier gar keine Bewegung,
+    // bis die 5s Manuell-Fenster ablaufen. Waehrend eine Choreo aktiv
+    // laeuft, wuerde dieser feste Wert die eigene Zufallslogik des
+    // Skripts kurzzeitig uebersteuern (genau das Tempo wirkte dann
+    // "eingefroren", bis der naechste Choreo-Schritt kam). Die Engine
+    // liest das neue Fenster ohnehin sofort aus S.ctrl, kein Bypass noetig.
+    if (S.play.active && Engine.idle()) Dev.setVelocity(S.ctrl.speed);
+  }, CFG.SLIDER_DEBOUNCE);
+}
+
+function bind() {
+  EL.btnConnect.addEventListener('click', connect);
+  EL.keyInput.addEventListener('keydown', e => { if (e.key === 'Enter') connect(); });
+  EL.btnStop.addEventListener('click', () => stopAll());
+  EL.btnOhGott.addEventListener('click', () => OhGott.run());
+  EL.btnSkip.addEventListener('click', () => Modes.skip());
+
+  ['speedSlider','speedMinSlider'].forEach(id => EL[id].addEventListener('input', onSliderInput));
+  EL.minHubSlider.addEventListener('input', () => {
+    S.ctrl.minHub = +EL.minHubSlider.value;
+    EL.minHubVal.textContent = (+S.ctrl.minHub).toFixed(1) + ' cm';
+  });
+  EL.segDurSlider.addEventListener('input', () => {
+    S.rhythm.segDur = +EL.segDurSlider.value;
+    EL.segDurVal.textContent = S.rhythm.segDur + 's';
+  });
+
+  // Pause-Modus: Ein/Aus + Dauer/Abstand, je fest oder zufaellig
+  EL.pauseActive.addEventListener('change', () => PauseMode.toggle(EL.pauseActive.checked));
+  EL.pauseDurRandom.addEventListener('change', () => { S.pause.durRandom = EL.pauseDurRandom.checked; render(); });
+  EL.pauseIvlRandom.addEventListener('change', () => { S.pause.ivlRandom = EL.pauseIvlRandom.checked; render(); });
+
+  EL.pauseDur.addEventListener('change', () => { S.pause.dur = +EL.pauseDur.value; });
+  ['pauseDurMin','pauseDurMax'].forEach(id => EL[id].addEventListener('input', () => {
+    S.pause.durMin = +EL.pauseDurMin.value; S.pause.durMax = +EL.pauseDurMax.value;
+    normalizeCtrl(); render();
+  }));
+
+  EL.pauseIvl.addEventListener('change', () => { S.pause.ivl = +EL.pauseIvl.value; });
+  ['pauseIvlMin','pauseIvlMax'].forEach(id => EL[id].addEventListener('input', () => {
+    S.pause.ivlMin = +EL.pauseIvlMin.value; S.pause.ivlMax = +EL.pauseIvlMax.value;
+    normalizeCtrl(); render();
+  }));
+
+  // Manueller Einmal-Ausloeser direkt in der Steuerung: Dauer waehlen,
+  // draufdruecken, sofort pausiert - unabhaengig vom Automatik-Modus oben.
+  EL.btnQuickPause.addEventListener('click', () => PauseMode.manualTrigger(+EL.quickPauseDur.value));
+
+      // Skript Modus Buttons
+  if (EL.btnScriptStandard) EL.btnScriptStandard.addEventListener('click', () => { S.ctrl.mode = 'standard'; render(); });
+  if (EL.btnScriptRandom) EL.btnScriptRandom.addEventListener('click', () => { S.ctrl.mode = 'random'; render(); });
+  if (EL.btnScriptUltra) EL.btnScriptUltra.addEventListener('click', () => { S.ctrl.mode = 'ultra'; render(); });
+
+  ['etIntervalMin','etIntervalMax'].forEach(id => EL[id].addEventListener('input', () => {
+    S.edgingTop.intervalMin = +EL.etIntervalMin.value;
+    S.edgingTop.intervalMax = +EL.etIntervalMax.value;
+    normalizeCtrl(); render();
+  }));
+  ['dsIntervalMin','dsIntervalMax'].forEach(id => EL[id].addEventListener('input', () => {
+    S.deepSeedingInterval.intervalMin = +EL.dsIntervalMin.value;
+    S.deepSeedingInterval.intervalMax = +EL.dsIntervalMax.value;
+    normalizeCtrl(); render();
+  }));
+  ['srIntervalMin','srIntervalMax'].forEach(id => EL[id].addEventListener('input', () => {
+    S.squatRideInterval.intervalMin = +EL.srIntervalMin.value;
+    S.squatRideInterval.intervalMax = +EL.srIntervalMax.value;
+    normalizeCtrl(); render();
+  }));
+
+  ['ogDepthMin','ogDepthMax','ogPause'].forEach(id => EL[id].addEventListener('input', () => {
+    S.og.dMin = +EL.ogDepthMin.value; S.og.dMax = +EL.ogDepthMax.value; S.og.pause = +EL.ogPause.value;
+    normalizeCtrl(); render();
+    if (S.play.ohGott) Dev.setStroke(S.og.dMin, S.og.dMax);
+  }));
+  document.querySelectorAll('[data-ogpause]').forEach(b => b.addEventListener('click', () => { S.og.pause = +b.dataset.ogpause; render(); }));
+
+  document.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => {
+    const lvl = b.dataset.level;
+    if (S.auto.level === lvl) { S.auto.level = null; Comments.show('Auto aus – Skript-Rhythmus laeuft weiter.'); }
+    else {
+      S.auto.level = lvl; S.auto.manual = false; S.auto.locked = false;
+      const cfg = AUTO_LEVELS[lvl];
+      S.ctrl.speedMin = cfg.speedMin; S.ctrl.speed = cfg.speedMax;
+      Comments.show(cfg.comment);
+      if (S.play.active) Engine.start(S.play.scriptId);
+    }
+    normalizeCtrl(); render();
+  }));
+
+  EL.manualLock.addEventListener('change', () => {
+    S.auto.locked = EL.manualLock.checked;
+    if (S.auto.locked) { S.auto.level = null; S.auto.manual = true; clearTimeout(S.auto.resumeTimer); Comments.show('Manuell gesperrt – kein Auto-Eingriff.'); }
+    else Comments.show('Sperre aufgehoben.');
+    render();
+  });
+
+  document.querySelectorAll('[data-char]').forEach(b => b.addEventListener('click', () => {
+    S.ai.character = b.dataset.char;
+    Comments.show({ zaertlich:'Zärtlich gewählt 🌸', dominant:'Dominant gewählt 👑', dirty:'Dirty gewählt 🔥' }[S.ai.character]);
+    render();
+  }));
+  EL.aiEnabled.addEventListener('change', () => { S.ai.on = EL.aiEnabled.checked; render(); if (S.ai.on && S.play.active) Comments.scheduleAI(); else clearTimeout(Comments.aiTimer); });
+
+
+  EL.btnChallenge.addEventListener('click', () => Modes.toggleChallenge());
+  EL.btnRandom.addEventListener('click', () => Modes.toggleRandom());
+  EL.btnTimer.addEventListener('click', () => Modes.toggleTimer());
+  EL.btnCountdown.addEventListener('click', () => {
+    if (S.modes.countdown) { Modes.stopAllModes(); stopAll(); return; }
+    EL.countdownPicker.style.display = EL.countdownPicker.style.display === 'none' ? 'block' : 'none';
+  });
+  document.querySelectorAll('[data-cd]').forEach(b => b.addEventListener('click', () => { EL.countdownPicker.style.display = 'none'; Modes.startCountdown(+b.dataset.cd); }));
+
+  EL.btnHappyCome.addEventListener('click', async () => {
+    EL.happyEndCard.style.display = 'none';
+    Stats.recordOrgasm();
+    await playScript('ich_komme', { keepUserSettings: false });
+    await delay(2000);
+    if (S.play.active) OhGott.run();
+  });
+  EL.btnHappyMore.addEventListener('click', async () => {
+    EL.happyEndCard.style.display = 'none';
+    await playScript('milking_hard', { keepUserSettings: false });
+    S.ctrl.speed = 95; render(); Dev.setVelocity(95);
+    Comments.show('Kein Ende. Niemals. 🔁');
+  });
+
+
+  // Einfache Fernbedienung
+  EL.btnSimpleStart.addEventListener('click', () => {
+    if (!S.conn.connected) { toast('Erst verbinden.'); return; }
+    if (S.play.active) return;
+    playScript(S.play.scriptId || 'keep_riding', { keepUserSettings: true });
+  });
+  EL.btnSimple.addEventListener('click', () => { Fold.setAll(!Fold.allOpen()); applyMode(); });
+
+
+  EL.btnResetStats.addEventListener('click', () => Stats.reset());
+
+  EL.btnTheme.addEventListener('click', () => { S.ui.light = !S.ui.light; Store.set('hcLightMode', S.ui.light); applyTheme(); });
+
+  // Rhythmus-Baukasten
+  EL.btnRhythmBuilder.addEventListener('click', () => RhythmBuilder.open());
+  EL.btnRhythmClose.addEventListener('click', () => RhythmBuilder.close());
+  EL.rhythmScriptSelect.addEventListener('change', () => RhythmBuilder.renderAssigned());
+  EL.btnRhythmAddStep.addEventListener('click', () => RhythmBuilder.addStep());
+  EL.btnRhythmSave.addEventListener('click', () => RhythmBuilder.save());
+  EL.rhythmBuilderOverlay.addEventListener('click', e => { if (e.target === EL.rhythmBuilderOverlay) RhythmBuilder.close(); });
+
+  // Not-Stop: Leertaste oder Escape
+  document.addEventListener('keydown', e => {
+    if ((e.key === ' ' || e.key === 'Escape') && S.play.active && e.target.tagName !== 'INPUT') { e.preventDefault(); stopAll(); }
+  });
+  window.addEventListener('resize', () => Stats.draw());
+}
+
+function applyTheme() {
+  document.body.classList.toggle('light-mode', S.ui.light);
+  EL.btnTheme.textContent = S.ui.light ? '🌙' : '☀️';
+  document.querySelector('meta[name=theme-color]').setAttribute('content', S.ui.light ? '#f0f0f7' : '#0a0a0f');
+}
+
+// ═══════════════════════════════════════════════════════════
+// RHYTHMUS-BAUKASTEN – Sonderfunktion (⚙), nicht Teil der normalen
+// Skript-Uebersicht. Baut aus simplen Zielpositionen einen Rhythmus,
+// den man bestehenden Skripten zuweisen kann (siehe buildScriptGenerator).
+// ═══════════════════════════════════════════════════════════
+const RhythmBuilder = {
+  steps: [80, 20],   // aktuell in Bearbeitung befindliche Bausteine (0-100%)
+
+  open() {
+    EL.rhythmScriptSelect.innerHTML = SCRIPTS.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+    this.steps = [80, 20];
+    EL.rhythmName.value = '';
+    this.renderSteps();
+    this.renderAssigned();
+    EL.rhythmBuilderOverlay.style.display = 'flex';
+  },
+  close() { EL.rhythmBuilderOverlay.style.display = 'none'; },
+
+  addStep() { this.steps.push(50); this.renderSteps(); },
+  removeStep(i) { if (this.steps.length > 2) { this.steps.splice(i, 1); this.renderSteps(); } },
+
+  renderSteps() {
+    EL.rhythmSteps.innerHTML = this.steps.map((v, i) => `
+      <div class="slider-row" data-step="${i}">
+        <span class="slider-label">#${i + 1}</span>
+        <input type="range" min="0" max="100" value="${v}" class="rhythm-step-slider" data-i="${i}" />
+        <span class="slider-val rhythm-step-val" data-i="${i}">${v}%</span>
+        <button class="btn-pause-quick rhythm-step-del" data-i="${i}" style="padding:4px 8px;">✕</button>
+      </div>`).join('');
+    EL.rhythmSteps.querySelectorAll('.rhythm-step-slider').forEach(el => el.addEventListener('input', e => {
+      const i = +e.target.dataset.i;
+      this.steps[i] = +e.target.value;
+      EL.rhythmSteps.querySelector(`.rhythm-step-val[data-i="${i}"]`).textContent = this.steps[i] + '%';
+      this.renderPreview();
+    }));
+    EL.rhythmSteps.querySelectorAll('.rhythm-step-del').forEach(el => el.addEventListener('click', e => this.removeStep(+e.target.dataset.i)));
+    this.renderPreview();
+  },
+
+  // Kleine Zickzack-Vorschau: X = Baustein-Index, Y = Position (oben=100%).
+  renderPreview() {
+    const n = this.steps.length, W = 300, H = 80, pad = 6;
+    const pts = this.steps.map((v, i) => {
+      const x = n > 1 ? pad + (i / (n - 1)) * (W - 2 * pad) : W / 2;
+      const y = H - pad - (v / 100) * (H - 2 * pad);
+      return `${x},${y}`;
+    }).join(' ');
+    EL.rhythmPreview.innerHTML = `<polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />` +
+      this.steps.map((v, i) => {
+        const x = n > 1 ? pad + (i / (n - 1)) * (W - 2 * pad) : W / 2;
+        const y = H - pad - (v / 100) * (H - 2 * pad);
+        return `<circle cx="${x}" cy="${y}" r="3.5" fill="var(--accent2)" />`;
+      }).join('');
+  },
+
+  renderAssigned() {
+    const scriptId = EL.rhythmScriptSelect.value;
+    const list = S.customRhythms[scriptId] || [];
+    EL.rhythmAssignedList.innerHTML = list.length
+      ? list.map(cr => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);">
+          <span>${cr.name} <span style="color:var(--muted);font-family:'Space Mono',monospace;font-size:0.7rem;">(${cr.steps.length} Bausteine)</span></span>
+          <button class="btn-pause-quick rhythm-remove" data-script="${scriptId}" data-id="${cr.id}">Entfernen</button>
+        </div>`).join('')
+      : '<div style="opacity:0.6;">Noch keine eigenen Rhythmen für dieses Skript.</div>';
+    EL.rhythmAssignedList.querySelectorAll('.rhythm-remove').forEach(el => el.addEventListener('click', e => {
+      this.remove(e.target.dataset.script, e.target.dataset.id);
+    }));
+  },
+
+  remove(scriptId, id) {
+    S.customRhythms[scriptId] = (S.customRhythms[scriptId] || []).filter(cr => cr.id !== id);
+    this.persist();
+    this.renderAssigned();
+    toast('Rhythmus entfernt.');
+  },
+
+  save() {
+    const scriptId = EL.rhythmScriptSelect.value;
+    const name = EL.rhythmName.value.trim() || `Rhythmus ${(S.customRhythms[scriptId]?.length || 0) + 1}`;
+    if (this.steps.length < 2) { toast('Mindestens 2 Bausteine nötig.'); return; }
+    const entry = { id: 'cr_' + Date.now() + '_' + Math.floor(Math.random() * 1000), name, steps: [...this.steps] };
+    if (!S.customRhythms[scriptId]) S.customRhythms[scriptId] = [];
+    S.customRhythms[scriptId].push(entry);
+    this.persist();
+    this.renderAssigned();
+    toast(`„${name}" zu ${byId(scriptId).name} hinzugefügt.`);
+    EL.rhythmName.value = '';
+  },
+
+  persist() { Store.set('hcCustomRhythms', S.customRhythms); },
+};
+
+(function init() {
+
+
+  cacheEls();
+  buildScripts();
+  cacheEls();
+  bind();
+  fillSecondsSelect(EL.quickPauseDur, PAUSE_DUR_PRESETS, 3);
+  fillSecondsSelect(EL.pauseDur, PAUSE_DUR_PRESETS, S.pause.dur);
+  fillSecondsSelect(EL.pauseIvl, PAUSE_IVL_PRESETS, S.pause.ivl);
+  S.ui.light = Store.get('hcLightMode', false);
+  S.customRhythms = Store.get('hcCustomRhythms', {});
+  applyTheme();
+  const saved = Store.get('hcKey', '');
+  if (saved) EL.keyInput.value = saved;
+  Records.render();
+  Stats.update();
+  Stats.draw();
+  render();
+  Fold.init();
+  Layout.init();
+  Stroke.init();
+  Stroke.draw();
+  Stroke.startAnim();
+  applyMode();
+})();
+
+</script>
+</body>
+</html>
