@@ -1794,10 +1794,6 @@ const seg = () => S.rhythm.segDur * 1000;
 const mv = (to, f, hold = 0, k = 1) => ({ to, f, hold, k });   // k streckt die Dauer (2 = halb so schnell)
 
 const PATTERNS = {
-  // Partnerregler ohne Skript: volle Länge, Tempo kommt aus ihrer Stufe
-  partner: function* () {
-    while (true) { yield mv(1, 1); yield mv(0, 1); }
-  },
   // Sanft & tief, langsam
   pronebone: function* () {
     while (true) {
@@ -1998,7 +1994,7 @@ const Engine = {
 
   // erlaubtes Speed-Fenster: Nutzer-Slider ∩ Auto-Level
   window() {
-    if (Partner.hosting && Partner.level !== null) { const v = Partner.speed(); return [v * 0.6, v]; }
+    if (Partner.hosting && Partner.level > 0) { const v = Partner.speed(); return [v * 0.6, v]; }
     let lo = S.ctrl.speedMin, hi = S.ctrl.speed;
     const lvl = S.auto.level && AUTO_LEVELS[S.auto.level];
     if (lvl) { lo = Math.max(lo, lvl.speedMin); hi = Math.min(hi, lvl.speedMax); }
@@ -2760,7 +2756,7 @@ const Partner = {
   },
   broadcast() {
     const d = { type: 'state', connected: !!S.conn.connected, running: Dev.running && !Engine.paused,
-      script: this.auto && Dev.running && !S.play.active && !Remote.active ? 'Voller Hub' : Remote.active ? 'Fernbedienung' : S.play.ohGott ? 'Oh Gott' : S.play.scriptId ? byId(S.play.scriptId).name : null,
+      script: this.auto && Remote.active ? 'Voller Hub' : Remote.active ? 'Fernbedienung' : S.play.ohGott ? 'Oh Gott' : S.play.scriptId ? byId(S.play.scriptId).name : null,
       scriptId: S.play.scriptId, pos: Math.round(Stroke.pos), level: this.level, locked: this.locked,
       mode: S.ctrl.mode || 'standard', seg: S.rhythm.segDur };
     const text = JSON.stringify(d), age = Date.now() - (this.sentAt || 0);
@@ -2785,26 +2781,24 @@ const Partner = {
     if (this.level === 0) return this.autoStop();
     if (Remote.active) { Remote.speed = this.speed(); EL.remoteSpeed.value = Remote.speed; Remote.draw(); Remote.sendSpeed(); }
     else if (!Dev.running && !S.play.active) this.autoStart();
-    else if (this.auto && !S.play.active && !Stream.active) Dev.setVelocity(this.speed());
   },
-  // Läuft nichts, startet der gemeinsame Regler selbst: volle Länge, Tempo wie die Stufe.
-  // Gleicher Weg wie die Skripte (HSP-Punktfolge), der auf dem Gerät nachweislich läuft.
+  // Läuft nichts, startet der gemeinsame Regler die Fernbedienung: derselbe Weg wie dein
+  // Start-Knopf dort, nur mit voller Länge und dem Tempo ihrer Stufe.
   async autoStart() {
     if (this.autoBusy || this.locked || !S.conn.connected) return;
     this.autoBusy = true; this.auto = true; this.log('Starte, Tempo ' + this.speed() + '%');
-    S.ctrl.depthMin = 0; S.ctrl.depthMax = 100; S.ctrl.mode = S.ctrl.mode || 'standard';
-    Dev.wantStream = CFG.API === 'v3' ? 'partner' : null;
-    let ok = false;
-    try { ok = await Dev.start({ velocity: this.speed(), strokeMin: 0, strokeMax: 100 }); } finally { this.autoBusy = false; }
-    this.log(ok ? 'Gestartet (' + (Stream.active ? 'Streaming' : 'altes Verfahren') + ')' : 'Start FEHLGESCHLAGEN');
-    if (!ok) { this.tell('Sein Gerät ließ sich nicht starten'); toast('Start fehlgeschlagen.'); return; }
-    if (!S.play.active) EL.activeScript.textContent = 'Partner: voller Hub';
-    acquireWakeLock(); render();
-    // Der Regler kann während des Starts wieder auf 0 gestellt worden sein
+    Remote.min = 0; Remote.max = 100; Remote.speed = this.speed();
+    EL.remoteMin.value = 0; EL.remoteMax.value = 100; EL.remoteSpeed.value = Remote.speed; Remote.draw();
+    this.byPartner = true; const p = Remote.start(); this.byPartner = false;
+    try { await p; } finally { this.autoBusy = false; }
+    const ok = Remote.active && Dev.running;
+    this.log(ok ? 'Gestartet' : 'Start FEHLGESCHLAGEN');
+    if (!ok) { this.tell('Sein Gerät ließ sich nicht starten'); return; }
+    // Der Regler kann während des Starts wieder verstellt worden sein
     if (!this.level) this.autoStop(); else this.applyLevel();
   },
   autoStop() {
-    if (!this.auto || this.autoBusy || !Dev.running || S.play.active || Remote.active) return;
+    if (!this.auto || this.autoBusy || !Remote.active) return;
     this.auto = false; this.log('Stopp, weil Regler auf 0 oder Verbindung weg'); stopAll(false);
   },
   async stopByPartner() {
