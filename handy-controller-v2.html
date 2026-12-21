@@ -190,6 +190,8 @@
   .p-status { font-size:1.05rem; margin-bottom:12px; color:var(--accent); }
   body.guest .col > :not(#partnerCard):not(#viewCard), body.guest .card:not(#partnerCard):not(#viewCard) { display:none !important; }
   body.guest #btnSimple { display:none; }
+  #pBanner { position:fixed; top:12px; left:12px; right:12px; z-index:200; padding:18px; border-radius:16px; background:var(--surface); border:2px solid var(--accent); color:var(--text); font-size:1.3rem; text-align:center; pointer-events:none; opacity:0; transform:translateY(-140%); transition:.25s; }
+  #pBanner.show { opacity:1; transform:none; }
 </style>
 </head>
 <body>
@@ -234,17 +236,18 @@
       <input type="text" id="partnerLink" readonly aria-label="Einladungslink">
       <button class="btn-connect" id="partnerCopy">Teilen</button>
     </div>
+    <button class="btn-big" id="partnerClimax" style="width:100%;margin-bottom:12px;">💦 Ich komme!</button>
     <div class="remote-head"><span>Deine Obergrenze Tempo</span><b id="partnerCapVal">50%</b></div>
     <input type="range" class="p-range" id="partnerCap" min="10" max="100" step="1" aria-label="Höchstes Tempo für den Partnerregler">
     <div class="remote-head"><span>Ihr Regler</span><b id="partnerLevelVal">–</b></div>
-    <button class="btn-big stop" id="partnerEnd">Partnermodus beenden</button>
+    <div class="p-row"><button class="p-btn" id="partnerNew">Neuer Link</button><button class="p-btn" id="partnerEnd">Partnermodus aus</button></div>
   </div>
   <div id="partnerGuest" hidden>
     <div class="p-status" id="hisStatus">Warte auf seinen Status…</div>
     <div class="remote-head"><span>Intensität</span><b id="herLevelVal">0%</b></div>
     <input type="range" class="p-range p-big" id="herLevel" min="0" max="100" step="1" value="0" aria-label="Intensität">
     <div class="p-row">
-      <button class="btn-big" id="herClimax">💥 Ich komme!</button>
+      <button class="btn-big" id="herClimax">💦 Ich komme!</button>
       <button class="btn-big stop" id="herStop">⏹ Stopp</button>
     </div>
     <div class="remote-head"><span>Sein Skript</span></div>
@@ -259,6 +262,7 @@
     <div class="remote-head"><span>Dein Toy</span></div>
     <button class="btn-connect" id="toyConnect">Toy verbinden</button>
     <div class="status-text" id="toyStatus">Zuerst in Intiface Central den Server starten.</div>
+    <button class="p-btn" id="herForget" style="margin-top:14px;">Verbindung vergessen</button>
   </div>
 </div>
 
@@ -2288,7 +2292,7 @@ let playToken = 0;
 async function playScript(scriptId, { keepUserSettings = null } = {}) {
   const s = byId(scriptId);
   if (!s || !S.conn.connected) return;
-  Partner.onHostStart();
+  Partner.onHostStart(s.name);
 
   if (Remote.active) { Remote.active = false; Remote.token++; }
   Engine.stop();
@@ -2457,7 +2461,11 @@ const LiveView = {
 // Verbindung (WebRTC über PeerJS). Der Connection Key bleibt beim Gastgeber:
 // die Partnerin schickt nur Wünsche, ausgeführt werden sie hier.
 // ═══════════════════════════════════════════════════════════
-const GUEST_ID = new URLSearchParams(location.search).get('p');
+// Fester Link: ihr Handy merkt sich nach dem ersten Öffnen, zu wem es gehört
+const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+             set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
+const LINK_ID = new URLSearchParams(location.search).get('p');
+const GUEST_ID = LINK_ID && LINK_ID !== ls.get('hcHostId') ? LINK_ID : ls.get('hcPartnerOf');
 
 const Toy = {   // ihr Bluetooth-Toy über Intiface Central (Buttplug-Protokoll v3)
   ws: null, devices: new Map(), id: 1, ping: null, level: 0, last: 0, timer: null,
@@ -2521,34 +2529,62 @@ const Partner = {
   info(t) { this.$('partnerInfo').textContent = t; },
   send(o) { if (this.conn && this.conn.open) this.conn.send(o); },
 
+  // Benachrichtigung: großes Banner und Vibration
+  notify(text) {
+    let el = document.getElementById('pBanner');
+    if (!el) { el = document.createElement('div'); el.id = 'pBanner'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.textContent = text; el.classList.add('show');
+    clearTimeout(this.bannerTimer); this.bannerTimer = setTimeout(() => el.classList.remove('show'), 4000);
+    if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
+  },
+  tell(text) { this.send({ type: 'note', text }); },
+
   // ── Gastgeber ──
   async host() {
-    this.info('Starte…');
-    try { await this.load(); } catch (e) { this.info('Verbindungsdienst nicht erreichbar.'); return; }
-    const id = 'hc-' + [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
-    this.peer = new Peer(id, window.PEER_OPTS);
-    this.cap = S.ctrl.speed; this.$('partnerCap').value = this.cap; this.$('partnerCapVal').textContent = this.cap + '%';
-    this.peer.on('open', () => {
-      this.$('partnerLink').value = location.origin + location.pathname + '?p=' + id;
-      this.$('partnerHost').hidden = false; this.$('partnerStart').hidden = true;
-      this.info('Schick ihr den Link. Er gilt, solange diese Seite offen ist.');
+    if (this.peer || this.starting) return;
+    this.starting = true; this.info('Starte…');
+    try { await this.load(); } catch (e) { this.info('Verbindungsdienst nicht erreichbar.'); this.starting = false; return; }
+    this.starting = false;
+    let id = ls.get('hcHostId');
+    if (!id) { id = 'hc-' + [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); ls.set('hcHostId', id); }
+    ls.set('hcHostOn', '1');
+    const peer = this.peer = new Peer(id, window.PEER_OPTS);
+    this.cap = +(ls.get('hcCap') || S.ctrl.speed); this.$('partnerCap').value = this.cap; this.$('partnerCapVal').textContent = this.cap + '%';
+    this.$('partnerLink').value = location.origin + location.pathname + '?p=' + id;
+    this.$('partnerHost').hidden = false; this.$('partnerStart').hidden = true;
+    peer.on('open', () => this.info('Bereit. Sie verbindet sich von selbst, sobald sie die Seite öffnet.'));
+    peer.on('disconnected', () => setTimeout(() => { if (this.peer === peer && !peer.destroyed) peer.reconnect(); }, 3000));
+    peer.on('error', e => {
+      this.info('Verbindungsfehler: ' + e.type + '. Neuer Versuch…');
+      // z.B. nach dem Neuladen: die alte Anmeldung ist noch kurz aktiv
+      if (peer.destroyed || e.type === 'unavailable-id') { clearInterval(this.tick); this.peer = null; peer.destroy(); setTimeout(() => { if (ls.get('hcHostOn')) this.host(); }, 4000); }
     });
-    this.peer.on('error', e => this.info('Verbindungsfehler: ' + e.type));
-    this.peer.on('connection', c => {
-      if (this.conn && this.conn.open) { c.on('open', () => c.close()); return; }   // nur eine Partnerin
-      this.conn = c;
-      c.on('open', () => { this.info('Sie ist verbunden 💞'); toast('Partnerin verbunden'); });
-      c.on('data', d => this.command(d));
-      c.on('close', () => { if (this.conn === c) { this.conn = null; this.level = null; this.info('Sie hat die Verbindung getrennt.'); } });
+    peer.on('connection', c => {
+      c.on('open', () => {
+        if (this.conn && this.conn !== c) this.conn.close();      // neu geladen: die neue Verbindung zählt
+        this.conn = c; this.info('Sie ist verbunden 💞'); this.notify('💞 Sie ist da');
+      });
+      c.on('data', d => { if (this.conn === c) this.command(d); });
+      c.on('close', () => { if (this.conn === c) { this.conn = null; this.level = null; this.info('Sie ist gerade nicht verbunden.'); } });
     });
-    this.tick = setInterval(() => this.broadcast(), 100);
+    clearInterval(this.tick); this.tick = setInterval(() => this.broadcast(), 100);
   },
   end() {
+    ls.set('hcHostOn', null);
     this.send({ type: 'bye' });
     clearInterval(this.tick);
     const peer = this.peer; this.peer = null; this.conn = null; this.level = null;
     setTimeout(() => peer && peer.destroy(), 200);
-    this.$('partnerHost').hidden = true; this.$('partnerStart').hidden = false; this.info('Beendet.');
+    this.$('partnerHost').hidden = true; this.$('partnerStart').hidden = false; this.info('Aus. Sie kann nichts steuern.');
+  },
+  newLink() {
+    if (!confirm('Neuen Link erzeugen? Der alte funktioniert dann nicht mehr.')) return;
+    this.end(); ls.set('hcHostId', null); setTimeout(() => this.host(), 500);
+  },
+  async hostClimax() {
+    this.send({ type: 'climax' });
+    this.locked = false;
+    if (S.conn.connected) { this.byPartner = true; const p = playScript('ich_komme'); this.byPartner = false; await p; }
   },
   broadcast() {
     this.send({ type: 'state', connected: !!S.conn.connected, running: Dev.running && !Engine.paused,
@@ -2565,8 +2601,8 @@ const Partner = {
     this.byPartner = true; const p = stopAll(); this.byPartner = false; await p;
   },
   // Gastgeber hat selbst gestoppt: sie kann nicht von allein neu starten
-  onHostStop() { if (!this.byPartner && this.hosting) this.locked = true; },
-  onHostStart() { if (!this.byPartner) this.locked = false; },
+  onHostStop() { if (!this.byPartner && this.hosting) { this.locked = true; this.tell('⏹ Er hat gestoppt'); } },
+  onHostStart(name) { if (!this.byPartner) { this.locked = false; if (this.hosting && name) this.tell('▶ Er hat ' + name + ' gestartet'); } },
   async start(id) {
     if (this.locked) { this.send({ type: 'note', text: 'Er hat gestoppt. Er muss erst selbst wieder starten.' }); return; }
     if (!S.conn.connected) { this.send({ type: 'note', text: 'Sein Gerät ist noch nicht verbunden.' }); return; }
@@ -2575,12 +2611,15 @@ const Partner = {
   command(d) {
     if (!d || typeof d !== 'object') return;
     const n = Number(d.value);
-    if (d.type === 'level' && Number.isFinite(n)) { this.level = clamp(Math.round(n), 0, 100); this.applyLevel(); }
-    else if (d.type === 'stop') { toast('Sie hat gestoppt'); this.stopByPartner(); }
-    else if (d.type === 'script' && byId(d.value)) { toast('Sie wählt: ' + byId(d.value).name); this.start(d.value); }
-    else if (d.type === 'mode' && ['standard', 'random', 'ultra'].includes(d.value)) { S.ctrl.mode = d.value; render(); }
-    else if (d.type === 'seg' && Number.isFinite(n)) { S.rhythm.segDur = clamp(n, 1, 20); render(); }
-    else if (d.type === 'climax') { toast('💥 Sie kommt!', 6000); Comments.show('💥 Sie kommt!'); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); this.start('ich_komme'); }
+    if (d.type === 'level' && Number.isFinite(n)) {
+      this.level = clamp(Math.round(n), 0, 100); this.applyLevel();
+      if (d.done) this.notify('🎚 Sie stellt auf ' + this.level + '%');
+    }
+    else if (d.type === 'stop') { this.notify('⏹ Sie hat gestoppt'); this.stopByPartner(); }
+    else if (d.type === 'script' && byId(d.value)) { this.notify('▶ Sie wählt ' + byId(d.value).name); this.start(d.value); }
+    else if (d.type === 'mode' && ['standard', 'random', 'ultra'].includes(d.value)) { S.ctrl.mode = d.value; render(); this.notify('Sie wählt Modus ' + { standard: 'Standard', random: 'Zufall', ultra: 'Ultra' }[d.value]); }
+    else if (d.type === 'seg' && Number.isFinite(n)) { S.rhythm.segDur = clamp(n, 1, 20); render(); if (d.done) this.notify('Sie stellt den Rhythmus auf ' + S.rhythm.segDur + 's'); }
+    else if (d.type === 'climax') { this.notify('💦 Sie kommt!'); Comments.show('💦 Sie kommt!'); this.start('ich_komme'); }
   },
 
   // ── Gast ──
@@ -2590,19 +2629,30 @@ const Partner = {
     this.$('partnerStart').hidden = true; this.$('partnerGuest').hidden = false;
     this.info('Verbinde…');
     try { await this.load(); } catch (e) { this.info('Verbindungsdienst nicht erreichbar.'); return; }
-    this.peer = new Peer(window.PEER_OPTS);
-    this.peer.on('error', e => this.info(e.type === 'peer-unavailable' ? 'Er ist nicht erreichbar. Lass dir den aktuellen Link schicken.' : 'Verbindungsfehler: ' + e.type));
-    this.peer.on('open', () => {
+    ls.set('hcPartnerOf', GUEST_ID);
+    if (ls.get('hcToy')) Toy.connect();
+    const retry = () => { clearTimeout(this.retryTimer); this.retryTimer = setTimeout(() => this.dial(), 4000); };
+    this.dial = () => {
+      if (!this.peer || this.peer.destroyed) {
+        this.peer = new Peer(window.PEER_OPTS);
+        this.peer.on('open', () => this.dial());
+        this.peer.on('disconnected', () => { this.peer.destroy(); retry(); });
+        this.peer.on('error', e => { this.info(e.type === 'peer-unavailable' ? 'Warte auf ihn…' : 'Verbindungsfehler: ' + e.type); retry(); });
+        return;
+      }
+      if (!this.peer.open || (this.conn && this.conn.open)) return;
       const c = this.conn = this.peer.connect(GUEST_ID, { reliable: true });
-      c.on('open', () => this.info('Verbunden mit ihm 💞'));
+      c.on('open', () => { this.info('Verbunden mit ihm 💞'); this.notify('💞 Verbunden'); });
       c.on('data', d => this.receive(d));
-      c.on('close', () => { this.state = null; Toy.set(0, true); this.info('Verbindung beendet.'); });
-    });
+      c.on('close', () => { this.state = null; Toy.set(0, true); this.info('Warte auf ihn…'); retry(); });
+    };
+    this.dial();
     if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
   },
   receive(d) {
     if (!d) return;
-    if (d.type === 'note') { toast(d.text); return; }
+    if (d.type === 'note') { this.notify(d.text); return; }
+    if (d.type === 'climax') { this.notify('💦 Er kommt!'); this.slider(100); return; }
     if (d.type === 'bye') { Toy.set(0, true); return; }
     if (d.type !== 'state') return;
     const was = this.state; this.state = d; this.pos = d.pos;
@@ -2613,7 +2663,8 @@ const Partner = {
     document.querySelectorAll('[data-pmode]').forEach(b => b.classList.toggle('active', b.dataset.pmode === d.mode));
     if (document.activeElement !== this.$('herSeg')) { this.$('herSeg').value = d.seg; this.$('herSegVal').textContent = d.seg + 's'; }
   },
-  slider(v) { this.$('herLevel').value = v; this.$('herLevelVal').textContent = v + '%'; Toy.set(v); this.send({ type: 'level', value: v }); },
+  slider(v, done) { this.$('herLevel').value = v; this.$('herLevelVal').textContent = v + '%'; Toy.set(v); this.send({ type: 'level', value: v, done }); },
+  forget() { if (confirm('Verbindung auf diesem Handy vergessen?')) { ls.set('hcPartnerOf', null); location.href = location.pathname; } },
 
   init() {
     const $ = id => this.$(id);
@@ -2623,17 +2674,23 @@ const Partner = {
       const url = $('partnerLink').value;
       try { if (navigator.share) await navigator.share({ url }); else { await navigator.clipboard.writeText(url); toast('Link kopiert'); } } catch (e) {}
     };
-    $('partnerCap').oninput = e => { this.cap = +e.target.value; $('partnerCapVal').textContent = this.cap + '%'; this.applyLevel(); };
+    $('partnerCap').oninput = e => { this.cap = +e.target.value; $('partnerCapVal').textContent = this.cap + '%'; ls.set('hcCap', this.cap); this.applyLevel(); };
     $('herLevel').oninput = e => this.slider(+e.target.value);
+    $('herLevel').onchange = e => this.slider(+e.target.value, true);
+    $('herForget').onclick = () => this.forget();
+    $('partnerNew').onclick = () => this.newLink();
+    $('partnerClimax').onclick = () => this.hostClimax();
     $('herStop').onclick = () => { this.slider(0); this.send({ type: 'stop' }); };
     $('herClimax').onclick = () => { this.slider(100); this.send({ type: 'climax' }); };
-    $('toyConnect').onclick = () => Toy.connect();
+    $('toyConnect').onclick = () => { ls.set('hcToy', '1'); Toy.connect(); };
     $('herSeg').oninput = e => { $('herSegVal').textContent = e.target.value + 's'; this.send({ type: 'seg', value: +e.target.value }); };
+    $('herSeg').onchange = e => this.send({ type: 'seg', value: +e.target.value, done: true });
     $('herScripts').innerHTML = SCRIPTS.map(s => `<button class="p-btn" data-pscript="${s.id}">${s.icon} ${s.name}</button>`).join('');
     document.querySelectorAll('[data-pscript]').forEach(b => b.onclick = () => this.send({ type: 'script', value: b.dataset.pscript }));
     document.querySelectorAll('[data-pmode]').forEach(b => b.onclick = () => this.send({ type: 'mode', value: b.dataset.pmode }));
     window.addEventListener('pagehide', () => { if (GUEST_ID) Toy.set(0, true); });
     if (GUEST_ID) this.join();
+    else if (ls.get('hcHostOn')) this.host();
   },
 };
 
