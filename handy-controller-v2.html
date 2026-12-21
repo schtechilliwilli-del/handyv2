@@ -2493,19 +2493,17 @@ const Ble = {
 
   async connect() {
     const chrome = navigator.userAgent.match(/(EdgA|SamsungBrowser|OPR|Chrome)\/(\d+)/);
-    this.log('--- Verbindungsversuch (Stand 21.12. 16:20) ---');
+    this.log('--- Verbindungsversuch (Stand 21.12. 16:40) ---');
     this.log('Browser: ' + (navigator.brave ? 'Brave ' : '') + (chrome ? chrome[1] + ' ' + chrome[2] : 'unbekannt') + (/; wv\)/.test(navigator.userAgent) ? ' (in einer App)' : '') + (/Android/.test(navigator.userAgent) ? ', Android' : ''));
     this.log('Web Bluetooth: ' + (navigator.bluetooth ? 'ja' : 'NEIN'));
     if (!navigator.bluetooth) { Toy.status('Dieser Browser kann kein Bluetooth. Bitte Chrome auf Android nutzen.'); return; }
     try {
       this.dev = null;
       if (navigator.bluetooth.getAvailability) navigator.bluetooth.getAvailability().then(a => this.log('Bluetooth am Handy: ' + (a ? 'an' : 'AUS oder nicht erlaubt')));
-      this.log('Suche: ' + (this.showAll ? 'alle Geräte' : 'nur Satisfyer'));
+      this.log('Suche: alle Geräte');
       Toy.status('Wähle dein Toy in der Liste…');
-      // Erst nur Satisfyer zeigen (Kennung 93 bzw. Name "SF ..."), bei leerer Liste danach alle Geräte
-      const dev = await navigator.bluetooth.requestDevice(this.showAll
-        ? { acceptAllDevices: true, optionalServices: [this.SERVICE] }
-        : { filters: [{ manufacturerData: [{ companyIdentifier: 93 }] }, { namePrefix: 'SF ' }, { services: [this.SERVICE] }], optionalServices: [this.SERVICE] });
+      // Immer alle Geräte zeigen: der Satisfyer-Filter ließ die Liste auf ihrem Handy leer
+      const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [this.SERVICE] });
       this.dev = dev;
       dev.addEventListener('gattserverdisconnected', () => { if (this.dev === dev) { this.val = null; clearInterval(this.keep); Toy.status('Toy getrennt. Bitte neu verbinden.'); this.log('Verbindung getrennt'); } });
       Toy.status('Verbinde mit ' + (dev.name || 'Gerät') + '…');
@@ -2529,8 +2527,7 @@ const Ble = {
       this.val = null;
       this.log('FEHLER: ' + e.name + ', ' + e.message);
       if (!this.dev || /cancel/i.test(e.message)) {
-        this.showAll = !this.showAll;
-        Toy.status((this.showAll ? 'Nichts gewählt. Tippe nochmal, dann werden alle Geräte angezeigt.' : 'Nichts gewählt. Tippe nochmal für die Satisfyer-Suche.') + ' (' + e.message + ')');
+        Toy.status('Nichts gewählt. (' + e.message + ')');
       } else if (e.name === 'NotFoundError') Toy.status('Dieses Gerät ist kein passender Satisfyer. Bitte ein anderes wählen. (' + (this.dev.name || 'ohne Namen') + ')');
       else Toy.status('Verbindung fehlgeschlagen: ' + e.name + ', ' + e.message);
       this.dev = null;
