@@ -264,6 +264,14 @@
       <button class="btn-big stop" id="herStop">⏹ Stopp</button>
     </div>
     <button class="p-btn" id="notAus" style="width:100%;" hidden>Aus</button>
+    <div class="remote-head"><span>Spiele</span></div>
+    <div class="remote-head"><span>Aufbau-Dauer</span><b id="buildMinVal">10 Min</b></div>
+    <input type="range" class="p-range" id="buildMin" min="1" max="30" step="1" value="10" aria-label="Aufbau-Dauer in Minuten">
+    <div class="p-row">
+      <button class="p-btn" data-pgame="build">📈 Gemeinsamer Aufbau</button>
+      <button class="p-btn" data-pgame="duel">🏁 Wer hält durch</button>
+    </div>
+    <div class="p-status" id="gameInfo" hidden></div>
     <div class="remote-head"><span>Skript</span></div>
     <div class="p-grid" id="herScripts"></div>
     <div class="p-row">
@@ -2719,6 +2727,69 @@ class Relay extends Emitter {
   }
 }
 
+// Spiele laufen auf deiner Seite, sie sieht Stand und Ergebnis
+const Game = {
+  type: null, timer: null, t0: 0, pauseUntil: 0, nextPause: 0, resumedAt: 0, loser: null, loserUntil: 0, stops: 0,
+  dur: { build: 600, duel: 300 },            // Sekunden bis zum vollen Tempo
+  pauses: { after: [60, 120], len: [4, 10] },
+  setMinutes(min) {
+    min = clamp(Math.round(min), 1, 30);
+    const lv = this.type === 'build' ? this.level() : null;
+    this.dur.build = min * 60; ls.set('hcBuildMin', min);
+    if (lv !== null) this.t0 = Date.now() - lv * 10 * this.dur.build;   // Stand behalten, nur das Tempo des Anstiegs ändert sich
+  },
+  start(type) {
+    if (Partner.locked) return;
+    if (!S.conn.connected) { toast('Erst The Handy verbinden.'); Partner.send({ type: 'note', text: 'Sein Gerät ist noch nicht verbunden.' }); return; }
+    this.end();
+    this.type = type; this.t0 = this.resumedAt = Date.now(); this.pauseUntil = 0; this.loser = null; this.stops = Partner.stops;
+    this.nextPause = type === 'build' ? this.t0 + rnd(...this.pauses.after) * 1000 : Infinity;
+    const name = type === 'build' ? 'Gemeinsamer Aufbau' : 'Wer hält durch';
+    Partner.log('Spiel: ' + name); Partner.tell('🎮 ' + name + ' läuft'); toast('🎮 ' + name + ' läuft');
+    Partner.level = 0; Partner.applyLevel();
+    this.timer = setInterval(() => this.tick(), 500);
+  },
+  end() { clearInterval(this.timer); this.timer = null; this.type = null; this.pauseUntil = 0; },
+  tick() {
+    const now = Date.now();
+    if (Partner.stops !== this.stops || Partner.locked) return this.end();
+    if (this.pauseUntil) {
+      if (now < this.pauseUntil) return;
+      this.pauseUntil = 0; this.resumedAt = now; this.nextPause = now + rnd(...this.pauses.after) * 1000;
+      Partner.level = this.level(); Partner.applyLevel(); return;
+    }
+    // Du hast selbst etwas anderes gestartet: Spiel vorbei
+    if (!Remote.active && !Partner.autoBusy && now - this.resumedAt > 4000) return this.end();
+    const lv = this.level();
+    if (now >= this.nextPause && lv < 95) {
+      this.pauseUntil = now + rnd(...this.pauses.len) * 1000;
+      Partner.level = null; Partner.auto = false; stopAll(false); return;
+    }
+    if (lv !== Partner.level) { Partner.level = lv; Partner.applyLevel(); }
+    if (lv >= 100 && this.type === 'build') { Partner.tell('📈 Gipfel erreicht'); toast('📈 Gipfel erreicht'); this.end(); }
+  },
+  level() { return clamp(Math.round((Date.now() - this.t0) / 10 / this.dur[this.type]), 0, 100); },
+  // Wer zuerst "Ich komme" drückt, verliert
+  climax(who) {
+    if (this.type === 'duel') {
+      this.loser = who; this.loserUntil = Date.now() + 30000;
+      Partner.log('Spiel vorbei, verloren hat ' + (who === 'host' ? 'du' : 'sie'));
+    }
+    this.end();
+  },
+  info() {
+    if (this.type) return { type: this.type, left: Math.max(0, Math.ceil(this.dur[this.type] - (Date.now() - this.t0) / 1000)), pause: !!this.pauseUntil };
+    return this.loser && Date.now() < this.loserUntil ? { loser: this.loser } : null;
+  },
+  text(g) {
+    if (!g) return '';
+    if (g.loser) return g.loser === (GUEST_ID ? 'guest' : 'host') ? '😅 Verloren. Du erfüllst ' + (GUEST_ID ? 'ihm' : 'ihr') + ' einen Wunsch.' : '🏆 Gewonnen! Du hast einen Wunsch frei.';
+    const time = Math.floor(g.left / 60) + ':' + String(g.left % 60).padStart(2, '0');
+    if (g.type === 'duel') return g.left ? '🏁 Wer hält durch: volles Tempo in ' + time : '🏁 Volles Tempo. Wer hält durch?';
+    return g.pause ? '⏸ Überraschungspause…' : '📈 Aufbau: noch ' + time;
+  },
+};
+
 const Partner = {
   peer: null, conn: null, lo: 0, hi: 100, level: null, cap: 50, locked: false, stops: 0, byPartner: false, tick: null,
   state: null, pos: 0,   // nur Gast
@@ -2772,7 +2843,7 @@ const Partner = {
         this.conn = c; this.log('Sie ist verbunden'); this.info('Sie ist verbunden 💞'); this.notify('💞 Sie ist da');
       });
       c.on('data', d => { if (this.conn === c) this.command(d); });
-      c.on('close', () => { if (this.conn === c) { this.log('Verbindung zu ihr weg (12 s nichts gehört oder Seite zu)'); this.autoStop(); this.conn = null; this.level = null; this.info('Sie ist gerade nicht verbunden.'); } });
+      c.on('close', () => { if (this.conn === c) { this.log('Verbindung zu ihr weg (12 s nichts gehört oder Seite zu)'); Game.end(); this.autoStop(); this.conn = null; this.level = null; this.info('Sie ist gerade nicht verbunden.'); } });
     });
     clearInterval(this.tick); this.tick = setInterval(() => this.broadcast(), 100);
     clearInterval(this.watch); this.watch = setInterval(() => { if (Remote.active && Dev.running) api('/hamp/state'); }, 3000);
@@ -2780,12 +2851,14 @@ const Partner = {
   end() {
     ls.set('hcHostOn', null);
     this.send({ type: 'bye' });
-    clearInterval(this.tick); clearInterval(this.watch);
+    Game.end(); clearInterval(this.tick); clearInterval(this.watch);
     const peer = this.peer; this.peer = null; this.conn = null; this.level = null;
     setTimeout(() => peer && peer.destroy(), 200);
     this.$('partnerHost').hidden = true; this.$('partnerShared').hidden = true; this.$('partnerStart').hidden = false; this.info('Aus. Sie kann nichts steuern.'); this.drawNotAus();
   },
+  full() { clearTimeout(this.levelTimer); this.touched = Date.now(); this.$('herLevel').value = 100; this.$('herLevelVal').textContent = '100%'; this.draw(); if (GUEST_ID) Toy.set(100); },
   async hostClimax() {
+    Game.climax('host'); this.level = 100; this.auto = false; this.full();
     this.send({ type: 'climax' });
     if (S.conn.connected) { this.byPartner = true; const p = startOhGott(); this.byPartner = false; await p; }
   },
@@ -2793,7 +2866,7 @@ const Partner = {
     const d = { type: 'state', connected: !!S.conn.connected, running: Dev.running && !Engine.paused,
       script: this.auto && Remote.active ? 'Voller Hub' : Remote.active ? 'Fernbedienung' : S.play.ohGott ? 'Oh Gott' : S.play.scriptId ? byId(S.play.scriptId).name : null,
       scriptId: S.play.scriptId, pos: Math.round(Stroke.pos), level: this.level, locked: this.locked,
-      mode: S.ctrl.mode || 'standard', seg: S.rhythm.segDur,
+      mode: S.ctrl.mode || 'standard', seg: S.rhythm.segDur, game: Game.info(), mins: Game.dur.build / 60,
       lo: Math.round(Remote.active ? Remote.min : S.play.active ? S.ctrl.depthMin : this.lo),
       hi: Math.round(Remote.active ? Remote.max : S.play.active ? S.ctrl.depthMax : this.hi) };
     const text = JSON.stringify(d), age = Date.now() - (this.sentAt || 0);
@@ -2802,6 +2875,10 @@ const Partner = {
   },
   // Gleiche Anzeige für beide: Status, Regler, Skript, Modus, Dauer
   paint(d) {
+    const gt = Game.text(d.game); this.$('gameInfo').hidden = !gt; this.$('gameInfo').textContent = gt;
+    if (GUEST_ID && d.game && d.game.loser && !this.sawLoser) this.notify(gt);
+    this.sawLoser = !!(d.game && d.game.loser);
+    if (d.mins && Date.now() - this.touched > 700) { this.$('buildMin').value = d.mins; this.$('buildMinVal').textContent = d.mins + ' Min'; }
     this.$('hisStatus').textContent = !d.connected ? 'The Handy ist nicht verbunden' : d.running ? 'Läuft: ' + (d.script || '') : d.locked ? 'Aus' : 'Steht';
     document.querySelectorAll('[data-pscript]').forEach(b => b.classList.toggle('active', b.dataset.pscript === d.scriptId && d.running));
     document.querySelectorAll('[data-pmode]').forEach(b => b.classList.toggle('active', b.dataset.pmode === d.mode));
@@ -2859,6 +2936,7 @@ const Partner = {
     b.hidden = !this.hosting; b.textContent = this.locked ? 'Wieder an' : 'Aus';
   },
   async start(id) {
+    Game.end();
     if (this.locked) { this.send({ type: 'note', text: 'Er hat ausgeschaltet' }); return; }
     if (!S.conn.connected) { this.send({ type: 'note', text: 'Sein Gerät ist noch nicht verbunden.' }); return; }
     this.byPartner = true; const p = id === 'ich_komme' ? startOhGott() : playScript(id); this.byPartner = false; await p;
@@ -2866,11 +2944,12 @@ const Partner = {
   command(d) {
     if (!d || typeof d !== 'object') return;
     const n = Number(d.value);
-    if (this.locked && (d.type === 'level' || d.type === 'climax' || d.type === 'script')) {
+    if (this.locked && (d.type === 'level' || d.type === 'climax' || d.type === 'script' || d.type === 'game')) {
       if (d.done !== false) this.send({ type: 'note', text: 'Er hat ausgeschaltet' });
       return;
     }
     if (d.type === 'level' && Number.isFinite(n)) {
+      Game.end();
       this.level = clamp(Math.round(n), 0, 100); if (d.done) this.log('Ihr Regler: ' + this.level + '%'); this.applyLevel();
       if (d.done) this.notify('🎚 Sie stellt auf ' + this.level + '%');
     }
@@ -2883,7 +2962,9 @@ const Partner = {
       if (d.done) { this.log('Ihre Position: ' + lo + ' bis ' + hi + '%'); this.notify('↕ Sie stellt ' + lo + ' bis ' + hi + '%'); }
     }
     else if (d.type === 'seg' && Number.isFinite(n)) { S.rhythm.segDur = clamp(n, 1, 20); render(); if (d.done) this.notify('Sie stellt den Rhythmus auf ' + S.rhythm.segDur + 's'); }
-    else if (d.type === 'climax') { this.notify('💦 Sie kommt!'); this.start('ich_komme'); }
+    else if (d.type === 'climax') { this.notify('💦 Sie kommt!'); Game.climax('guest'); this.level = 100; this.auto = false; this.start('ich_komme'); }
+    else if (d.type === 'game' && ['build', 'duel'].includes(d.value)) Game.start(d.value);
+    else if (d.type === 'mins' && Number.isFinite(n)) Game.setMinutes(n);
   },
 
   // ── Gast ──
@@ -2915,7 +2996,7 @@ const Partner = {
   receive(d) {
     if (!d) return;
     if (d.type === 'note') { this.notify(d.text); return; }
-    if (d.type === 'climax') { this.notify('💦 Er kommt!'); this.slider(100); return; }
+    if (d.type === 'climax') { this.notify('💦 Er kommt!'); this.full(); return; }
     if (d.type === 'bye') { Toy.set(0, true); return; }
     if (d.type !== 'state') return;
     this.state = d; this.pos = d.pos;
@@ -2986,18 +3067,21 @@ const Partner = {
       const go = () => { this.levelAt = Date.now(); this.send({ type: 'level', value: v, done }); };
       if (done || Date.now() - (this.levelAt || 0) > 120) go(); else this.levelTimer = setTimeout(go, 120);
     }
-    else { this.level = v; this.applyLevel(); if (done) this.tell('🎚 Er stellt auf ' + v + '%'); }
+    else { Game.end(); this.level = v; this.applyLevel(); if (done) this.tell('🎚 Er stellt auf ' + v + '%'); }
   },
   // Beide benutzen dieselben Knöpfe
   act(type, value, done) {
     if (GUEST_ID) {
-      if (type === 'climax') this.slider(100);
+      // Kein Reglerwert bei "Ich komme", sonst würde er Oh Gott gleich wieder ersetzen
+      if (type === 'climax') this.full();
       // Stopp schickt keinen Reglerwert mehr, sonst würde "ganz unten" gleich wieder langsam starten
       if (type === 'stop') { clearTimeout(this.levelTimer); this.touched = Date.now(); this.$('herLevel').value = 0; this.$('herLevelVal').textContent = '0%'; this.draw(); Toy.set(0, true); }
       this.send({ type, value, done });
     }
     else if (type === 'stop') { this.level = null; this.touched = 0; stopAll(); }
-    else if (type === 'climax') { this.slider(100); this.hostClimax(); }
+    else if (type === 'climax') this.hostClimax();
+    else if (type === 'game') Game.start(value);
+    else if (type === 'mins') Game.setMinutes(value);
     else if (type === 'script') playScript(value);
     else if (type === 'mode') { S.ctrl.mode = value; render(); }
     else if (type === 'seg') { S.rhythm.segDur = value; render(); }
@@ -3021,6 +3105,10 @@ const Partner = {
     $('herStop').onclick = () => this.act('stop');
     $('herClimax').onclick = () => this.act('climax');
     $('toyConnect').onclick = () => { ls.set('hcToy', '1'); Toy.connect(); };
+    document.querySelectorAll('[data-pgame]').forEach(b => b.onclick = () => this.act('game', b.dataset.pgame));
+    Game.setMinutes(ls.get('hcBuildMin') || 10); $('buildMin').value = Game.dur.build / 60; $('buildMinVal').textContent = Game.dur.build / 60 + ' Min';
+    $('buildMin').oninput = e => { this.touched = Date.now(); $('buildMinVal').textContent = e.target.value + ' Min'; };
+    $('buildMin').onchange = e => { this.touched = Date.now(); this.act('mins', +e.target.value, true); };
     $('herSeg').oninput = e => { $('herSegVal').textContent = e.target.value + 's'; this.act('seg', +e.target.value); };
     $('herSeg').onchange = e => this.act('seg', +e.target.value, true);
     $('herScripts').innerHTML = SCRIPTS.map(s => `<button class="p-btn" data-pscript="${s.id}">${tile(s).icon} ${tile(s).name}</button>`).join('');
