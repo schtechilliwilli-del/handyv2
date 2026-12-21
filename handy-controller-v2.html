@@ -2730,7 +2730,7 @@ const Partner = {
     const el = document.getElementById('partnerLog');
     if (el) { el.textContent = this.lines.join('\n'); el.scrollTop = el.scrollHeight; }
   },
-  speed() { return Math.max(1, Math.round(this.level * this.cap / 100)); },   // prozentual zu ihrer Stufe
+  speed() { return Math.max(5, Math.round(this.level * this.cap / 100)); },   // prozentual zu ihrer Stufe, ganz unten = ganz langsam
   $(id) { return document.getElementById(id); },
 
   info(t) { this.$('partnerInfo').textContent = t; },
@@ -2807,14 +2807,14 @@ const Partner = {
     if (!this.held && Date.now() - this.touched > 700 && d.lo !== undefined) this.showRange(d.lo, d.hi);
     // Regler der anderen Person übernehmen, außer man schiebt gerade selbst
     const v = d.level === null ? 0 : d.level;
-    if (!this.held && Date.now() - this.touched > 700 && v !== +this.$('herLevel').value) {
+    if (!this.held && Date.now() - this.touched > 700 && (d.level !== this.seen || v !== +this.$('herLevel').value)) {
+      this.seen = d.level;
       this.$('herLevel').value = v; this.$('herLevelVal').textContent = v + '%'; this.draw();
-      if (GUEST_ID) Toy.set(v);
+      if (GUEST_ID) Toy.set(d.level === null ? 0 : Math.max(5, v));
     }
   },
   applyLevel() {
     if (this.level === null || this.locked || this.autoBusy) return;
-    if (this.level === 0) { if (Remote.active || S.play.active || Dev.running) { this.log('Stopp, weil Regler auf 0'); this.stopByPartner(); } return; }
     if (Remote.active) { Remote.speed = this.speed(); EL.remoteSpeed.value = Remote.speed; Remote.draw(); Remote.sendSpeed(); }
     else this.autoStart();   // ein laufendes Skript wird dabei durch die Fernbedienung ersetzt
   },
@@ -2832,7 +2832,7 @@ const Partner = {
     this.log(ok ? 'Gestartet' : 'Start FEHLGESCHLAGEN');
     if (!ok) { this.tell('Sein Gerät ließ sich nicht starten'); return; }
     // Der Regler kann während des Starts wieder verstellt worden sein
-    if (!this.level) this.autoStop(); else this.applyLevel();
+    if (this.level === null) this.autoStop(); else this.applyLevel();
   },
   autoStop() {
     if (!this.auto || this.autoBusy || !Remote.active) return;
@@ -2870,7 +2870,7 @@ const Partner = {
       return;
     }
     if (d.type === 'level' && Number.isFinite(n)) {
-      this.level = clamp(Math.round(n), 0, 100); if (d.done || this.level === 0) this.log('Ihr Regler: ' + this.level + '%'); this.applyLevel();
+      this.level = clamp(Math.round(n), 0, 100); if (d.done) this.log('Ihr Regler: ' + this.level + '%'); this.applyLevel();
       if (d.done) this.notify('🎚 Sie stellt auf ' + this.level + '%');
     }
     else if (d.type === 'stop') { this.notify('⏹ Sie hat gestoppt'); this.log('Sie hat Stopp gedrückt'); this.level = null; this.stopByPartner(); }
@@ -2981,7 +2981,7 @@ const Partner = {
     this.touched = Date.now();
     this.$('herLevel').value = v; this.$('herLevelVal').textContent = v + '%'; this.draw();
     if (GUEST_ID) {
-      Toy.set(v); clearTimeout(this.levelTimer);
+      Toy.set(Math.max(5, v)); clearTimeout(this.levelTimer);
       const go = () => { this.levelAt = Date.now(); this.send({ type: 'level', value: v, done }); };
       if (done || Date.now() - (this.levelAt || 0) > 120) go(); else this.levelTimer = setTimeout(go, 120);
     }
@@ -2990,7 +2990,9 @@ const Partner = {
   // Beide benutzen dieselben Knöpfe
   act(type, value, done) {
     if (GUEST_ID) {
-      if (type === 'stop' || type === 'climax') this.slider(type === 'stop' ? 0 : 100);
+      if (type === 'climax') this.slider(100);
+      // Stopp schickt keinen Reglerwert mehr, sonst würde "ganz unten" gleich wieder langsam starten
+      if (type === 'stop') { clearTimeout(this.levelTimer); this.touched = Date.now(); this.$('herLevel').value = 0; this.$('herLevelVal').textContent = '0%'; this.draw(); Toy.set(0, true); }
       this.send({ type, value, done });
     }
     else if (type === 'stop') { this.level = null; this.touched = 0; stopAll(); }
