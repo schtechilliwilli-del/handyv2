@@ -263,6 +263,8 @@
     <button class="btn-big" id="toyBle" style="width:100%;">Toy direkt verbinden (Bluetooth)</button>
     <div class="p-row"><button class="p-btn" id="toyTest">Kurz testen</button><button class="p-btn" id="toyConnect">Über Intiface</button></div>
     <div class="status-text" id="toyStatus">Toy einschalten, andere Apps dazu schließen.</div>
+    <pre id="toyLog" hidden style="font:11px/1.5 monospace;white-space:pre-wrap;word-break:break-word;max-height:320px;overflow:auto;padding:10px;border:1px solid currentColor;border-radius:8px;user-select:text;"></pre>
+    <button class="p-btn" id="toyLogCopy">Protokoll kopieren</button>
     <button class="p-btn" id="herForget" style="margin-top:14px;">Verbindung vergessen</button>
   </div>
 </div>
@@ -2476,29 +2478,56 @@ const Ble = {
   dev: null, ctl: null, val: null, motors: 0, level: 0, sent: -1, started: false, busy: false, keep: null,
   get ready() { return !!(this.dev && this.dev.gatt.connected && this.val); },
 
+  // Protokoll zum Abfotografieren
+  lines: [],
+  log(t) {
+    this.lines.push(new Date().toLocaleTimeString('de-DE') + '  ' + t);
+    if (this.lines.length > 60) this.lines.shift();
+    const el = document.getElementById('toyLog');
+    if (el) { el.hidden = false; el.textContent = this.lines.join('\n'); el.scrollTop = el.scrollHeight; }
+  },
+  async copyLog() {
+    const text = this.lines.join('\n') || 'Noch nichts passiert.';
+    try { await navigator.clipboard.writeText(text); toast('Protokoll kopiert'); } catch (e) { this.log('Kopieren nicht möglich, bitte Screenshot machen.'); }
+  },
+
   async connect() {
+    const chrome = navigator.userAgent.match(/(EdgA|SamsungBrowser|OPR|Chrome)\/(\d+)/);
+    this.log('--- Verbindungsversuch (Stand 21.12. 16:20) ---');
+    this.log('Browser: ' + (navigator.brave ? 'Brave ' : '') + (chrome ? chrome[1] + ' ' + chrome[2] : 'unbekannt') + (/; wv\)/.test(navigator.userAgent) ? ' (in einer App)' : '') + (/Android/.test(navigator.userAgent) ? ', Android' : ''));
+    this.log('Web Bluetooth: ' + (navigator.bluetooth ? 'ja' : 'NEIN'));
     if (!navigator.bluetooth) { Toy.status('Dieser Browser kann kein Bluetooth. Bitte Chrome auf Android nutzen.'); return; }
     try {
       this.dev = null;
+      if (navigator.bluetooth.getAvailability) navigator.bluetooth.getAvailability().then(a => this.log('Bluetooth am Handy: ' + (a ? 'an' : 'AUS oder nicht erlaubt')));
+      this.log('Suche: ' + (this.showAll ? 'alle Geräte' : 'nur Satisfyer'));
       Toy.status('Wähle dein Toy in der Liste…');
       // Erst nur Satisfyer zeigen (Kennung 93 bzw. Name "SF ..."), bei leerer Liste danach alle Geräte
       const dev = await navigator.bluetooth.requestDevice(this.showAll
         ? { acceptAllDevices: true, optionalServices: [this.SERVICE] }
         : { filters: [{ manufacturerData: [{ companyIdentifier: 93 }] }, { namePrefix: 'SF ' }, { services: [this.SERVICE] }], optionalServices: [this.SERVICE] });
       this.dev = dev;
-      dev.addEventListener('gattserverdisconnected', () => { if (this.dev === dev) { this.val = null; clearInterval(this.keep); Toy.status('Toy getrennt. Bitte neu verbinden.'); } });
+      dev.addEventListener('gattserverdisconnected', () => { if (this.dev === dev) { this.val = null; clearInterval(this.keep); Toy.status('Toy getrennt. Bitte neu verbinden.'); this.log('Verbindung getrennt'); } });
       Toy.status('Verbinde mit ' + (dev.name || 'Gerät') + '…');
-      const server = await dev.gatt.connect();
+      this.log('Gewählt: ' + (dev.name || 'ohne Namen'));
+      this.log('Schritt 1: verbinden…');
+      let server;
+      try { server = await dev.gatt.connect(); }
+      catch (e) { this.log('1. Versuch: ' + e.name + ', ' + e.message); await new Promise(r => setTimeout(r, 1000)); server = await dev.gatt.connect(); }
+      this.log('Schritt 2: Satisfyer-Dienst suchen…');
       const service = await server.getPrimaryService(this.SERVICE);
+      this.log('Schritt 3: Steuerung öffnen…');
       this.ctl = await service.getCharacteristic('51361501-c5e7-47c7-8a6e-47ebc99d80e8');
       this.val = await service.getCharacteristic('51361502-c5e7-47c7-8a6e-47ebc99d80e8');
       this.motors = 0; this.started = false; this.sent = -1;
       clearInterval(this.keep);
       this.keep = setInterval(() => this.flush(true), 1000);   // ohne Nachschub schaltet das Toy ab
       Toy.status('Toy direkt verbunden: ' + (dev.name || 'Satisfyer'));
+      this.log('VERBUNDEN');
       this.set(this.level);
     } catch (e) {
       this.val = null;
+      this.log('FEHLER: ' + e.name + ', ' + e.message);
       if (!this.dev || /cancel/i.test(e.message)) {
         this.showAll = !this.showAll;
         Toy.status((this.showAll ? 'Nichts gewählt. Tippe nochmal, dann werden alle Geräte angezeigt.' : 'Nichts gewählt. Tippe nochmal für die Satisfyer-Suche.') + ' (' + e.message + ')');
@@ -2523,7 +2552,8 @@ const Ble = {
         await this.write(level);
       }
       this.sent = level;
-    } catch (e) { Toy.status('Senden fehlgeschlagen: ' + e.message); }
+      if (!repeat) this.log('Gesendet: ' + level + '%, ' + this.motors + ' Motoren');
+    } catch (e) { Toy.status('Senden fehlgeschlagen: ' + e.message); this.log('Senden FEHLER: ' + e.name + ', ' + e.message); }
     this.busy = false;
     if (this.level !== level) this.flush(false);
   },
@@ -2754,6 +2784,7 @@ const Partner = {
     $('herForget').onclick = () => this.forget();
     $('toyBle').onclick = () => Ble.connect();
     $('toyTest').onclick = () => Ble.test();
+    $('toyLogCopy').onclick = () => Ble.copyLog();
     $('partnerNew').onclick = () => this.newLink();
     $('partnerClimax').onclick = () => this.hostClimax();
     $('herStop').onclick = () => { this.slider(0); this.send({ type: 'stop' }); };
