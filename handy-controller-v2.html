@@ -249,11 +249,7 @@
   <div id="partnerHost" hidden>
     <div class="remote-head"><span>Höchstes Tempo (dein Gerät)</span><b id="partnerCapVal">50%</b></div>
     <input type="range" class="p-range" id="partnerCap" min="10" max="100" step="1" aria-label="Höchstes Tempo für den gemeinsamen Regler">
-    <div class="connection-row">
-      <input type="text" id="partnerLink" readonly aria-label="Einladungslink">
-      <button class="btn-connect" id="partnerCopy">Teilen</button>
-    </div>
-    <div class="p-row"><button class="p-btn" id="partnerNew">Neuer Link</button><button class="p-btn" id="partnerEnd">Partnermodus aus</button></div>
+    <div class="p-row"><button class="p-btn" id="partnerEnd">Partnermodus aus</button></div>
   </div>
   <div id="partnerGuest" hidden>
     <div class="remote-head"><span>Dein Toy</span></div>
@@ -2716,7 +2712,6 @@ const Partner = {
     ls.set('hcHostOn', '1');
     const peer = this.peer = new Relay(id);
     this.cap = +(ls.get('hcCap2') || 100); this.$('partnerCap').value = this.cap; this.$('partnerCapVal').textContent = this.cap + '%';
-    this.$('partnerLink').value = location.origin + location.pathname + '?p=' + id;
     this.$('partnerHost').hidden = false; this.$('partnerShared').hidden = false; this.$('partnerStart').hidden = true;
     peer.on('open', () => this.info('Bereit. Sie verbindet sich von selbst, sobald sie die Seite öffnet.'));
     peer.on('disconnected', () => setTimeout(() => { if (this.peer === peer && !peer.destroyed) peer.reconnect(); }, 3000));
@@ -2742,10 +2737,6 @@ const Partner = {
     const peer = this.peer; this.peer = null; this.conn = null; this.level = null;
     setTimeout(() => peer && peer.destroy(), 200);
     this.$('partnerHost').hidden = true; this.$('partnerShared').hidden = true; this.$('partnerStart').hidden = false; this.info('Aus. Sie kann nichts steuern.');
-  },
-  newLink() {
-    if (!confirm('Neuen Link erzeugen? Der alte funktioniert dann nicht mehr.')) return;
-    this.end(); ls.set('hcHostId', null); setTimeout(() => this.host(), 500);
   },
   async hostClimax() {
     this.send({ type: 'climax' });
@@ -2889,10 +2880,6 @@ const Partner = {
     const $ = id => this.$(id);
     $('partnerStart').onclick = () => this.host();
     $('partnerEnd').onclick = () => this.end();
-    $('partnerCopy').onclick = async () => {
-      const url = $('partnerLink').value;
-      try { if (navigator.share) await navigator.share({ url }); else { await navigator.clipboard.writeText(url); toast('Link kopiert'); } } catch (e) {}
-    };
     $('partnerCap').oninput = e => { this.cap = +e.target.value; $('partnerCapVal').textContent = this.cap + '%'; ls.set('hcCap2', this.cap); this.applyLevel(); };
     $('herLevel').oninput = e => this.slider(+e.target.value);
     $('herLevel').onchange = e => this.slider(+e.target.value, true);
@@ -2900,7 +2887,6 @@ const Partner = {
     $('toyBle').onclick = () => Ble.connect();
     $('toyTest').onclick = () => Ble.test();
     $('toyLogCopy').onclick = () => Ble.copyLog();
-    $('partnerNew').onclick = () => this.newLink();
     $('herStop').onclick = () => this.act('stop');
     $('herClimax').onclick = () => this.act('climax');
     $('toyConnect').onclick = () => { ls.set('hcToy', '1'); Toy.connect(); };
