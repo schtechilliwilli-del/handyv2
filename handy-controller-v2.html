@@ -177,8 +177,6 @@
   .remote-dual input[type="range"]::-moz-range-track { background: none; }
   .remote-speed::-webkit-slider-thumb { width: 28px !important; height: 28px !important; }
   #partnerCard [hidden] { display:none !important; }
-  #notAus { position:fixed; left:12px; right:12px; bottom:12px; z-index:999; padding:18px; border:0; border-radius:16px; background:#d32f2f; color:#fff; font-size:20px; font-weight:700; box-shadow:0 4px 18px rgba(0,0,0,.5); }
-  #notAus.locked { background:#444; border:2px solid #d32f2f; }
   #notAus[hidden] { display:none; }
   .v-pads { display:flex; gap:28px; justify-content:center; margin:6px 0 16px; }
   .v-col { flex:1; max-width:150px; display:flex; flex-direction:column; align-items:center; gap:4px; }
@@ -262,6 +260,7 @@
       <button class="btn-big" id="herClimax">💦 Ich komme!</button>
       <button class="btn-big stop" id="herStop">⏹ Stopp</button>
     </div>
+    <button class="p-btn" id="notAus" style="width:100%;" hidden>Aus</button>
     <div class="remote-head"><span>Skript</span></div>
     <div class="p-grid" id="herScripts"></div>
     <div class="p-row">
@@ -2800,7 +2799,7 @@ const Partner = {
   },
   // Gleiche Anzeige für beide: Status, Regler, Skript, Modus, Dauer
   paint(d) {
-    this.$('hisStatus').textContent = !d.connected ? 'The Handy ist nicht verbunden' : d.running ? 'Läuft: ' + (d.script || '') : d.locked ? '⛔ Not-Aus' : 'Steht';
+    this.$('hisStatus').textContent = !d.connected ? 'The Handy ist nicht verbunden' : d.running ? 'Läuft: ' + (d.script || '') : d.locked ? 'Aus' : 'Steht';
     document.querySelectorAll('[data-pscript]').forEach(b => b.classList.toggle('active', b.dataset.pscript === d.scriptId && d.running));
     document.querySelectorAll('[data-pmode]').forEach(b => b.classList.toggle('active', b.dataset.pmode === d.mode));
     if (document.activeElement !== this.$('herSeg')) { this.$('herSeg').value = d.seg; this.$('herSegVal').textContent = d.seg + 's'; }
@@ -2846,19 +2845,18 @@ const Partner = {
   onHostStart(name) { if (!this.byPartner && this.hosting && name) this.tell('▶ Er hat ' + name + ' gestartet'); },
   async notAus() {
     this.locked = true; this.stops++; this.level = null; this.auto = false; ls.set('hcNotAus', '1'); this.drawNotAus();
-    this.log('NOT-AUS'); this.tell('⛔ Not-Aus: Er hat gesperrt');
+    this.log('NOT-AUS'); this.tell('Er hat ausgeschaltet');
     this.byPartner = true; const p = stopAll(); this.byPartner = false; await p;
     if (Dev._starting) { await Dev._starting; await Dev.stop(); }   // ein gerade laufender Start darf nicht durchrutschen
     if (S.conn.connected) await Promise.all([api('/hamp/stop', 'PUT', {}), api('/hsp/stop', 'PUT', {})]);
   },
-  release() { this.locked = false; ls.set('hcNotAus', null); this.drawNotAus(); this.log('Not-Aus aufgehoben'); this.tell('🔓 Not-Aus aufgehoben'); },
+  release() { this.locked = false; ls.set('hcNotAus', null); this.drawNotAus(); this.log('Not-Aus aufgehoben'); this.tell('Er ist wieder an'); },
   drawNotAus() {
     const b = this.naBtn; if (!b) return;
-    b.hidden = !this.hosting; b.textContent = this.locked ? '🔒 Gesperrt. Tippen zum Aufheben' : '⛔ NOT-AUS';
-    b.classList.toggle('locked', this.locked); document.body.style.paddingBottom = this.hosting ? '90px' : '';
+    b.hidden = !this.hosting; b.textContent = this.locked ? 'Wieder an' : 'Aus';
   },
   async start(id) {
-    if (this.locked) { this.send({ type: 'note', text: '⛔ Not-Aus ist aktiv' }); return; }
+    if (this.locked) { this.send({ type: 'note', text: 'Er hat ausgeschaltet' }); return; }
     if (!S.conn.connected) { this.send({ type: 'note', text: 'Sein Gerät ist noch nicht verbunden.' }); return; }
     this.byPartner = true; const p = playScript(id); this.byPartner = false; await p;
   },
@@ -2866,7 +2864,7 @@ const Partner = {
     if (!d || typeof d !== 'object') return;
     const n = Number(d.value);
     if (this.locked && (d.type === 'level' || d.type === 'climax' || d.type === 'script')) {
-      if (d.done !== false) this.send({ type: 'note', text: '⛔ Not-Aus ist aktiv' });
+      if (d.done !== false) this.send({ type: 'note', text: 'Er hat ausgeschaltet' });
       return;
     }
     if (d.type === 'level' && Number.isFinite(n)) {
@@ -3009,9 +3007,8 @@ const Partner = {
     $('partnerLogCopy').onclick = async () => { try { await navigator.clipboard.writeText(this.lines.join('\n')); toast('Protokoll kopiert'); } catch (e) { toast('Kopieren nicht möglich'); } };
     document.addEventListener('visibilitychange', () => this.log(document.hidden ? 'Deine Seite ist im Hintergrund' : 'Deine Seite ist wieder sichtbar'));
     $('partnerEnd').onclick = () => this.end();
-    this.naBtn = document.createElement('button'); this.naBtn.id = 'notAus'; this.naBtn.hidden = true;
+    this.naBtn = $('notAus');
     this.naBtn.onclick = () => this.locked ? this.release() : this.notAus();
-    document.body.appendChild(this.naBtn);
     $('partnerCap').oninput = e => { this.cap = +e.target.value; $('partnerCapVal').textContent = this.cap + '%'; ls.set('hcCap2', this.cap); if (Remote.active) this.applyLevel(); };
     this.pad($('padLevel'), false); this.pad($('padRange'), true); this.draw();
     $('herForget').onclick = () => this.forget();
