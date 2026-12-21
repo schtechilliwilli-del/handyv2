@@ -232,6 +232,10 @@
     <div class="p-status" id="hisStatus">Noch nicht verbunden</div>
     <div class="remote-head"><span>Intensität</span><b id="herLevelVal">0%</b></div>
     <input type="range" class="p-range p-big" id="herLevel" min="0" max="100" step="1" value="0" aria-label="Intensität">
+    <div class="remote-head"><span>Position oben</span><b id="herHiVal">100%</b></div>
+    <input type="range" class="p-range p-big" id="herHi" min="0" max="100" step="1" value="100" aria-label="Position oben">
+    <div class="remote-head"><span>Position unten</span><b id="herLoVal">0%</b></div>
+    <input type="range" class="p-range p-big" id="herLo" min="0" max="100" step="1" value="0" aria-label="Position unten">
     <div class="p-row">
       <button class="btn-big" id="herClimax">💦 Ich komme!</button>
       <button class="btn-big stop" id="herStop">⏹ Stopp</button>
@@ -2686,7 +2690,7 @@ class Relay extends Emitter {
 }
 
 const Partner = {
-  peer: null, conn: null, level: null, cap: 50, locked: false, byPartner: false, tick: null,
+  peer: null, conn: null, lo: 0, hi: 100, level: null, cap: 50, locked: false, byPartner: false, tick: null,
   state: null, pos: 0,   // nur Gast
 
   get hosting() { return !GUEST_ID && !!this.peer; },
@@ -2758,7 +2762,9 @@ const Partner = {
     const d = { type: 'state', connected: !!S.conn.connected, running: Dev.running && !Engine.paused,
       script: this.auto && Remote.active ? 'Voller Hub' : Remote.active ? 'Fernbedienung' : S.play.ohGott ? 'Oh Gott' : S.play.scriptId ? byId(S.play.scriptId).name : null,
       scriptId: S.play.scriptId, pos: Math.round(Stroke.pos), level: this.level, locked: this.locked,
-      mode: S.ctrl.mode || 'standard', seg: S.rhythm.segDur };
+      mode: S.ctrl.mode || 'standard', seg: S.rhythm.segDur,
+      lo: Math.round(Remote.active ? Remote.min : S.play.active ? S.ctrl.depthMin : this.lo),
+      hi: Math.round(Remote.active ? Remote.max : S.play.active ? S.ctrl.depthMax : this.hi) };
     const text = JSON.stringify(d), age = Date.now() - (this.sentAt || 0);
     if (age > 1000 || (age >= 200 && text !== this.sentText)) { this.sentAt = Date.now(); this.sentText = text; this.send(d); }
     this.paint(d);
@@ -2769,6 +2775,7 @@ const Partner = {
     document.querySelectorAll('[data-pscript]').forEach(b => b.classList.toggle('active', b.dataset.pscript === d.scriptId && d.running));
     document.querySelectorAll('[data-pmode]').forEach(b => b.classList.toggle('active', b.dataset.pmode === d.mode));
     if (document.activeElement !== this.$('herSeg')) { this.$('herSeg').value = d.seg; this.$('herSegVal').textContent = d.seg + 's'; }
+    if (Date.now() - this.touched > 700 && d.lo !== undefined) this.showRange(d.lo, d.hi);
     // Regler der anderen Person übernehmen, außer man schiebt gerade selbst
     const v = d.level === null ? 0 : d.level;
     if (Date.now() - this.touched > 700 && v !== +this.$('herLevel').value) {
@@ -2787,8 +2794,8 @@ const Partner = {
   async autoStart() {
     if (this.autoBusy || this.locked || !S.conn.connected) return;
     this.autoBusy = true; this.auto = true; this.log('Starte, Tempo ' + this.speed() + '%');
-    Remote.min = 0; Remote.max = 100; Remote.speed = this.speed();
-    EL.remoteMin.value = 0; EL.remoteMax.value = 100; EL.remoteSpeed.value = Remote.speed; Remote.draw();
+    Remote.min = this.lo; Remote.max = this.hi; Remote.speed = this.speed();
+    EL.remoteMin.value = this.lo; EL.remoteMax.value = this.hi; EL.remoteSpeed.value = Remote.speed; Remote.draw();
     this.byPartner = true; const p = Remote.start(); this.byPartner = false;
     try { await p; } finally { this.autoBusy = false; }
     const ok = Remote.active && Dev.running;
@@ -2822,6 +2829,11 @@ const Partner = {
     else if (d.type === 'stop') { this.notify('⏹ Sie hat gestoppt'); this.log('Sie hat Stopp gedrückt'); this.level = null; this.stopByPartner(); }
     else if (d.type === 'script' && byId(d.value)) { this.notify('▶ Sie wählt ' + byId(d.value).name); this.start(d.value); }
     else if (d.type === 'mode' && ['standard', 'random', 'ultra'].includes(d.value)) { S.ctrl.mode = d.value; render(); this.notify('Sie wählt Modus ' + { standard: 'Standard', random: 'Zufall', ultra: 'Ultra' }[d.value]); }
+    else if (d.type === 'range' && Number.isFinite(Number(d.lo)) && Number.isFinite(Number(d.hi))) {
+      const lo = clamp(Math.round(d.lo), 0, 100 - CFG.MIN_DEPTH_GAP), hi = clamp(Math.round(d.hi), lo + CFG.MIN_DEPTH_GAP, 100);
+      this.setRange(lo, hi, d.done);
+      if (d.done) { this.log('Ihre Position: ' + lo + ' bis ' + hi + '%'); this.notify('↕ Sie stellt ' + lo + ' bis ' + hi + '%'); }
+    }
     else if (d.type === 'seg' && Number.isFinite(n)) { S.rhythm.segDur = clamp(n, 1, 20); render(); if (d.done) this.notify('Sie stellt den Rhythmus auf ' + S.rhythm.segDur + 's'); }
     else if (d.type === 'climax') { this.notify('💦 Sie kommt!'); this.start('ich_komme'); }
   },
@@ -2862,6 +2874,31 @@ const Partner = {
     this.paint(d);
   },
   touched: 0,
+  showRange(lo, hi) {
+    this.$('herLo').value = lo; this.$('herLoVal').textContent = lo + '%';
+    this.$('herHi').value = hi; this.$('herHiVal').textContent = hi + '%';
+  },
+  // Der gerade bewegte Regler schiebt den anderen mit, damit etwas Hub bleibt
+  range(which, done) {
+    this.touched = Date.now();
+    const gap = CFG.MIN_DEPTH_GAP;
+    let lo = +this.$('herLo').value, hi = +this.$('herHi').value;
+    if (which === 'lo') { lo = Math.min(lo, 100 - gap); hi = Math.max(hi, lo + gap); }
+    else { hi = Math.max(hi, gap); lo = Math.min(lo, hi - gap); }
+    this.showRange(lo, hi);
+    if (!GUEST_ID) return this.setRange(lo, hi, done);
+    clearTimeout(this.rangeTimer);
+    const go = () => { this.rangeAt = Date.now(); this.send({ type: 'range', lo, hi, done }); };
+    if (done || Date.now() - (this.rangeAt || 0) > 120) go(); else this.rangeTimer = setTimeout(go, 120);
+  },
+  setRange(lo, hi, done) {
+    this.lo = lo; this.hi = hi;
+    if (Remote.active) {
+      Remote.min = lo; Remote.max = hi; EL.remoteMin.value = lo; EL.remoteMax.value = hi; Remote.draw(); Remote.sendStroke(done);
+    } else if (S.play.active) {
+      S.ctrl.depthMin = lo; S.ctrl.depthMax = hi; Dev.setStroke(lo, hi); render();
+    }
+  },
   slider(v, done) {
     this.touched = Date.now();
     this.$('herLevel').value = v; this.$('herLevelVal').textContent = v + '%';
@@ -2898,6 +2935,8 @@ const Partner = {
     $('toyBle').onclick = () => Ble.connect();
     $('toyTest').onclick = () => Ble.test();
     $('toyLogCopy').onclick = () => Ble.copyLog();
+    $('herLo').oninput = () => this.range('lo'); $('herLo').onchange = () => this.range('lo', true);
+    $('herHi').oninput = () => this.range('hi'); $('herHi').onchange = () => this.range('hi', true);
     $('herStop').onclick = () => this.act('stop');
     $('herClimax').onclick = () => this.act('climax');
     $('toyConnect').onclick = () => { ls.set('hcToy', '1'); Toy.connect(); };
