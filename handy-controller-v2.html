@@ -2421,6 +2421,12 @@ const LiveView = {
 // Fester Link: ihr Handy merkt sich nach dem ersten Öffnen, zu wem es gehört
 const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
              set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
+// ?host=… übernimmt auf diesem Gerät die feste Kennung, damit ihr Link immer gleich bleibt
+const HOST_ID = new URLSearchParams(location.search).get('host');
+if (/^hc-[0-9a-f]{24}$/.test(HOST_ID || '') && HOST_ID !== ls.get('hcHostId') &&
+    confirm('Diesen Partnerlink auf diesem Gerät als DEINEN übernehmen? Nur bei deinem eigenen Link bestätigen.')) {
+  ls.set('hcHostId', HOST_ID); ls.set('hcHostOn', '1'); ls.set('hcPartnerOf', null);
+}
 const LINK_ID = new URLSearchParams(location.search).get('p');
 const GUEST_ID = LINK_ID && LINK_ID !== ls.get('hcHostId') ? LINK_ID : ls.get('hcPartnerOf');
 
