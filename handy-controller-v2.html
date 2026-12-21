@@ -4090,5 +4090,20 @@ const RhythmBuilder = {
 })();
 
 </script>
+<script>
+// Beim Öffnen prüfen, ob es eine neuere Fassung gibt, und dann einmal neu laden (Link bleibt gleich)
+async function freshCheck() {
+  if (!location.protocol.startsWith('http')) return;
+  try {
+    const r = await fetch(location.href, { cache: 'reload' });
+    const lm = r.headers.get('last-modified');
+    if (!r.ok || !lm || Date.parse(lm) <= Date.parse(document.lastModified) + 1000) return;
+    if (sessionStorage.getItem('hcFresh') === lm) return;
+    sessionStorage.setItem('hcFresh', lm);
+    location.reload();
+  } catch (e) {}
+}
+freshCheck();
+</script>
 </body>
 </html>
