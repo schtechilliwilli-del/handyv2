@@ -2731,7 +2731,7 @@ const Partner = {
   state: null, pos: 0,   // nur Gast
 
   get hosting() { return !GUEST_ID && !!this.peer; },
-  speed() { return Math.round(10 + this.level / 100 * (this.cap - 10)); },
+  speed() { return Math.max(1, Math.round(this.level * this.cap / 100)); },   // prozentual zu ihrer Stufe
   $(id) { return document.getElementById(id); },
 
   info(t) { this.$('partnerInfo').textContent = t; },
@@ -2755,7 +2755,7 @@ const Partner = {
     if (!id) { id = 'hc-' + [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); ls.set('hcHostId', id); }
     ls.set('hcHostOn', '1');
     const peer = this.peer = new Relay(id);
-    this.cap = +(ls.get('hcCap') || S.ctrl.speed); this.$('partnerCap').value = this.cap; this.$('partnerCapVal').textContent = this.cap + '%';
+    this.cap = +(ls.get('hcCap2') || 100); this.$('partnerCap').value = this.cap; this.$('partnerCapVal').textContent = this.cap + '%';
     this.$('partnerLink').value = location.origin + location.pathname + '?p=' + id;
     this.$('partnerHost').hidden = false; this.$('partnerShared').hidden = false; this.$('partnerStart').hidden = true;
     peer.on('open', () => this.info('Bereit. Sie verbindet sich von selbst, sobald sie die Seite öffnet.'));
@@ -2771,7 +2771,7 @@ const Partner = {
         this.conn = c; this.info('Sie ist verbunden 💞'); this.notify('💞 Sie ist da');
       });
       c.on('data', d => { if (this.conn === c) this.command(d); });
-      c.on('close', () => { if (this.conn === c) { this.conn = null; this.level = null; this.info('Sie ist gerade nicht verbunden.'); } });
+      c.on('close', () => { if (this.conn === c) { this.autoStop(); this.conn = null; this.level = null; this.info('Sie ist gerade nicht verbunden.'); } });
     });
     clearInterval(this.tick); this.tick = setInterval(() => this.broadcast(), 100);
   },
@@ -2816,7 +2816,24 @@ const Partner = {
   },
   applyLevel() {
     if (this.level === null) return;
-    if (Remote.active) { Remote.speed = this.speed(); Remote.draw(); Remote.sendSpeed(); }
+    if (this.level === 0) return this.autoStop();
+    if (Remote.active) { Remote.speed = this.speed(); EL.remoteSpeed.value = Remote.speed; Remote.draw(); Remote.sendSpeed(); }
+    else if (!Dev.running && !S.play.active) this.autoStart();
+  },
+  // Läuft nichts, startet der gemeinsame Regler selbst: volle Länge, Tempo wie die Stufe
+  async autoStart() {
+    if (this.autoBusy || this.locked || !S.conn.connected) return;
+    this.autoBusy = true; this.auto = true;
+    Remote.min = 0; Remote.max = 100; Remote.speed = this.speed();
+    EL.remoteMin.value = 0; EL.remoteMax.value = 100; EL.remoteSpeed.value = Remote.speed; Remote.draw();
+    this.byPartner = true; const p = Remote.start(); this.byPartner = false;
+    try { await p; } finally { this.autoBusy = false; }
+    // Der Regler kann während des Starts wieder verstellt worden sein
+    if (!this.level) this.autoStop(); else if (Remote.active) this.applyLevel();
+  },
+  autoStop() {
+    if (!this.auto || this.autoBusy || !Remote.active) return;
+    this.auto = false; stopAll(false);
   },
   async stopByPartner() {
     this.byPartner = true; const p = stopAll(); this.byPartner = false; await p;
@@ -2911,7 +2928,7 @@ const Partner = {
       const url = $('partnerLink').value;
       try { if (navigator.share) await navigator.share({ url }); else { await navigator.clipboard.writeText(url); toast('Link kopiert'); } } catch (e) {}
     };
-    $('partnerCap').oninput = e => { this.cap = +e.target.value; $('partnerCapVal').textContent = this.cap + '%'; ls.set('hcCap', this.cap); this.applyLevel(); };
+    $('partnerCap').oninput = e => { this.cap = +e.target.value; $('partnerCapVal').textContent = this.cap + '%'; ls.set('hcCap2', this.cap); this.applyLevel(); };
     $('herLevel').oninput = e => this.slider(+e.target.value);
     $('herLevel').onchange = e => this.slider(+e.target.value, true);
     $('herForget').onclick = () => this.forget();
