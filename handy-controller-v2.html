@@ -167,6 +167,18 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
   }
+  .remote-head { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin: 6px 0; }
+  .remote-head b { font-family: 'Space Mono', monospace; color: var(--accent); }
+  input[type="range"].remote-speed { width: 100%; height: 8px; margin: 12px 0 18px; touch-action: none; }
+  .remote-dual { position: relative; height: 32px; }
+  .remote-dual::before, .remote-fill { content: ''; position: absolute; top: 12px; height: 8px; border-radius: 4px; }
+  .remote-dual::before { left: 0; right: 0; background: var(--border); }
+  .remote-fill { background: linear-gradient(90deg, var(--accent2), var(--accent)); }
+  .remote-dual input[type="range"] { position: absolute; left: 0; top: 0; width: 100%; height: 32px; margin: 0; background: none; pointer-events: none; touch-action: none; }
+  .remote-dual input[type="range"]::-webkit-slider-thumb { pointer-events: auto; width: 28px; height: 28px; }
+  .remote-dual input[type="range"]::-moz-range-thumb { pointer-events: auto; width: 28px; height: 28px; }
+  .remote-dual input[type="range"]::-moz-range-track { background: none; }
+  .remote-speed::-webkit-slider-thumb { width: 28px !important; height: 28px !important; }
 </style>
 </head>
 <body>
@@ -191,6 +203,23 @@
   <div class="status-text">
     <span class="status-dot" id="statusDot"></span>
     <span id="statusText">Nicht verbunden</span>
+  </div>
+</div>
+
+<!-- Fernbedienung: direkte Steuerung ohne Skript -->
+<div class="card" id="remoteCard">
+  <div class="card-title">▸ Fernbedienung</div>
+  <div style="display:flex;gap:8px;margin-bottom:16px;">
+    <button class="btn-big" id="btnRemoteStart" disabled>▶ Start</button>
+    <button class="btn-big stop" id="btnRemoteStop" disabled>⏹ Stop</button>
+  </div>
+  <div class="remote-head"><span>Tempo</span><b id="remoteSpeedVal">30%</b></div>
+  <input type="range" class="remote-speed" id="remoteSpeed" min="0" max="100" step="1" aria-label="Tempo">
+  <div class="remote-head"><span>Bereich</span><b id="remoteRangeVal">0 bis 100%</b></div>
+  <div class="remote-dual">
+    <div class="remote-fill" id="remoteFill"></div>
+    <input type="range" id="remoteMin" min="0" max="100" step="1" aria-label="Unterer Umkehrpunkt">
+    <input type="range" id="remoteMax" min="0" max="100" step="1" aria-label="Oberer Umkehrpunkt">
   </div>
 </div>
 
@@ -732,6 +761,12 @@ function render() {
   EL.statusDot.className = 'status-dot ' + S.conn.status;
   EL.statusText.textContent = S.conn.text;
 
+  // Fernbedienung
+  EL.btnRemoteStart.disabled = !S.conn.connected || Remote.active;
+  EL.btnRemoteStop.disabled = !Remote.active;
+  if (Remote.active) EL.btnStop.disabled = false;
+  EL.remoteCard.classList.toggle('running', Remote.active);
+
   // Skript
   document.querySelectorAll('.script-btn').forEach(b => b.classList.remove('active'));
   if (S.play.scriptId && EL['btn_' + S.play.scriptId]) EL['btn_' + S.play.scriptId].classList.add('active');
@@ -851,6 +886,7 @@ async function api(endpoint, method = 'GET', body = null) {
 
 // Ein Fehler bleibt nicht mehr unsichtbar.
 function onDeviceTrouble(err) {
+  if (err.kind === 'auth' || err.kind === 'offline' || (err.kind === 'network' && Net.failStreak >= 2)) Remote.active = false;
   if (err.kind === 'auth') {
     S.conn.connected = false;
     setStatus('Key ungültig – neu verbinden', 'error');
@@ -927,8 +963,9 @@ const Q = {
 
         const [ep, body, sig] = entry;
         this.lastAt = Date.now();
+        this.lastSent.set(key, sig);
         const res = await api(ep, 'PUT', body);
-        if (res.ok) this.lastSent.set(key, sig); else this.lastSent.delete(key);
+        if (!res.ok) this.lastSent.delete(key);
       }
     } catch (e) {
       console.error('[handy] Queue-Fehler:', e);
@@ -1982,6 +2019,7 @@ async function playScript(scriptId, { keepUserSettings = null } = {}) {
   const s = byId(scriptId);
   if (!s || !S.conn.connected) return;
 
+  if (Remote.active) { Remote.active = false; Remote.token++; }
   Engine.stop();
   Comments.stop();
   S.pattern = null;                 // Muster gilt immer nur fuer das laufende Skript
@@ -2037,6 +2075,7 @@ async function stopDevice() {
 // Alles abräumen.
 async function stopAll(showMsg = true) {
   playToken++;
+  Remote.active = false; Remote.token++;
   S.play.active = false;
   S.play.ohGott = false;
   S.play.scriptId = null;
@@ -2347,18 +2386,79 @@ function applyMode() {
 }
 
 // ═══════════════════════════════════════════════════════════
+// FERNBEDIENUNG – HAMP direkt, ohne Skript. Jede Reglerbewegung geht
+// sofort in die Queue; sie behält nur den neuesten Wert je Regler.
+// ═══════════════════════════════════════════════════════════
+const Remote = {
+  active: false, token: 0, speed: 30, min: 0, max: 100,
+
+  init() {
+    Object.assign(this, Store.get('hcRemote', {}));
+    EL.remoteSpeed.value = this.speed; EL.remoteMin.value = this.min; EL.remoteMax.value = this.max;
+    EL.btnRemoteStart.addEventListener('click', () => this.start());
+    EL.btnRemoteStop.addEventListener('click', () => stopAll());
+    // 'input' feuert während des Ziehens, 'change' beim Loslassen.
+    ['input', 'change'].forEach(ev => {
+      EL.remoteSpeed.addEventListener(ev, () => { this.speed = +EL.remoteSpeed.value; this.draw(); if (ev === 'change') Q.lastSent.delete('velocity'); this.sendSpeed(); });
+      EL.remoteMin.addEventListener(ev, () => {
+        this.min = Math.min(+EL.remoteMin.value, this.max - CFG.MIN_DEPTH_GAP);
+        EL.remoteMin.value = this.min; this.draw(); this.sendStroke(ev === 'change');
+      });
+      EL.remoteMax.addEventListener(ev, () => {
+        this.max = Math.max(+EL.remoteMax.value, this.min + CFG.MIN_DEPTH_GAP);
+        EL.remoteMax.value = this.max; this.draw(); this.sendStroke(ev === 'change');
+      });
+    });
+    ['remoteSpeed', 'remoteMin', 'remoteMax'].forEach(id => EL[id].addEventListener('change', () => this.save()));
+    this.draw();
+  },
+
+  save() { Store.set('hcRemote', { speed: this.speed, min: this.min, max: this.max }); },
+
+  draw() {
+    EL.remoteSpeedVal.textContent = this.speed + '%';
+    EL.remoteRangeVal.textContent = this.min + ' bis ' + this.max + '%';
+    // 14px = halber Griff, damit die Füllung an den Griffmitten endet
+    const x = v => `calc(14px + (100% - 28px) * ${v / 100})`;
+    EL.remoteFill.style.left = x(this.min);
+    EL.remoteFill.style.width = `calc((100% - 28px) * ${(this.max - this.min) / 100})`;
+  },
+
+  sendSpeed()  { if (this.active && Dev.running) Dev.setVelocity(this.speed); },
+  sendStroke(force) { if (!this.active || !Dev.running) return; if (force) Q.lastSent.delete('stroke'); Dev.setStroke(this.min, this.max, { skipMinHub: true }); },
+
+  async start() {
+    if (!S.conn.connected) { toast('Erst verbinden.'); return; }
+    if (this.active) return;
+    await stopAll(false);
+    const token = ++this.token;
+    this.active = true;
+    EL.activeScript.textContent = 'Fernbedienung';
+    render();
+    const ok = await Dev.start({ velocity: this.speed, strokeMin: this.min, strokeMax: this.max });
+    if (token !== this.token || !this.active) { if (!S.play.active) await Dev.stop(); return; }
+    if (!ok) { this.off(); setStatus('Start fehlgeschlagen', 'error'); return; }
+    // Regler können während des Starts bewegt worden sein
+    this.sendStroke(); this.sendSpeed();
+    acquireWakeLock();
+  },
+
+  off() { this.active = false; this.token++; render(); },
+};
+
+// ═══════════════════════════════════════════════════════════
 // SPALTEN-LAYOUT
 // Feste Zuordnung statt Fließsatz – damit steht jede Karte da,
 // wo sie stehen soll, und nicht da, wo der Umbruch sie hinwirft.
 // ═══════════════════════════════════════════════════════════
 const LAYOUT = {
-  1: [['connCard','scriptsCard','liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard','modesCard','happyEndCard','statsCard']],
-  2: [['connCard','scriptsCard','statsCard','modesCard'],
+  1: [['connCard','remoteCard','scriptsCard','liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard','modesCard','happyEndCard','statsCard']],
+  2: [['connCard','remoteCard','scriptsCard','statsCard','modesCard'],
       ['liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard','happyEndCard']],
-  3: [['connCard','scriptsCard'],
+  3: [['connCard','remoteCard','scriptsCard'],
       ['liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard'],
       ['statsCard','modesCard','happyEndCard']],
-  4: [['connCard'],
+  4: [['connCard','remoteCard'],
       ['scriptsCard'],
       ['liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard'],
       ['statsCard','modesCard','happyEndCard']],
@@ -2909,7 +3009,7 @@ function startHealth() {
       const c = r.result;
       const isConn = (c && (c.connected !== undefined ? c.connected : c.data && c.data.connected)) !== false;
       if (isConn && !S.conn.connected) { S.conn.connected = true; setStatus('Wieder verbunden ✓', 'connected'); enableAll(true); }
-      else if (!isConn && S.conn.connected) { S.conn.connected = false; setStatus('Gerät offline', 'error'); Engine.stop(); }
+      else if (!isConn && S.conn.connected) { S.conn.connected = false; setStatus('Gerät offline', 'error'); Remote.active = false; Engine.stop(); render(); }
     }
   }, CFG.HEALTH_MS);
 }
@@ -2919,15 +3019,15 @@ function startHealth() {
 // ═══════════════════════════════════════════════════════════
 let wakeLock = null;
 async function acquireWakeLock() {
-  try { if ('wakeLock' in navigator && S.play.active) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  try { if ('wakeLock' in navigator && (S.play.active || Remote.active)) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
 }
 function releaseWakeLock() { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }
 
-window.addEventListener('pagehide', () => { if (S.play.active) Dev.stopBeacon(); });
-window.addEventListener('beforeunload', () => { if (S.play.active) Dev.stopBeacon(); });
+window.addEventListener('pagehide', () => { if (S.play.active || Remote.active) Dev.stopBeacon(); });
+window.addEventListener('beforeunload', () => { if (S.play.active || Remote.active) Dev.stopBeacon(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) releaseWakeLock();
-  else if (S.play.active) acquireWakeLock();
+  else if (S.play.active || Remote.active) acquireWakeLock();
 });
 
 // ═══════════════════════════════════════════════════════════
@@ -3117,7 +3217,7 @@ function bind() {
 
   // Not-Stop: Leertaste oder Escape
   document.addEventListener('keydown', e => {
-    if ((e.key === ' ' || e.key === 'Escape') && S.play.active && e.target.tagName !== 'INPUT') { e.preventDefault(); stopAll(); }
+    if ((e.key === ' ' || e.key === 'Escape') && (S.play.active || Remote.active) && (e.target.tagName !== 'INPUT' || e.target.type === 'range')) { e.preventDefault(); stopAll(); }
   });
   window.addEventListener('resize', () => Stats.draw());
 }
@@ -3228,6 +3328,7 @@ const RhythmBuilder = {
   buildScripts();
   cacheEls();
   bind();
+  Remote.init();
   fillSecondsSelect(EL.quickPauseDur, PAUSE_DUR_PRESETS, 3);
   fillSecondsSelect(EL.pauseDur, PAUSE_DUR_PRESETS, S.pause.dur);
   fillSecondsSelect(EL.pauseIvl, PAUSE_IVL_PRESETS, S.pause.ivl);
