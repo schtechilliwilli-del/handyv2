@@ -66,12 +66,9 @@
   .progress-wrap { background: var(--bg); border-radius: 8px; height: 6px; overflow: hidden; margin-bottom: 10px; }
   .progress-bar { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); border-radius: 8px; width: 0%; transition: width 0.2s linear; }
   .progress-info { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.72rem; color: var(--muted); font-family: 'Space Mono', monospace; margin-bottom: 14px; gap: 8px; }
-  .claude-box { background: var(--bg); border-left: 2px solid var(--accent); border-radius: 0 10px 10px 0; padding: 16px 18px; font-size: 1.15rem; line-height: 1.7; color: var(--text); min-height: 70px; font-style: italic; position: relative; }
-  .claude-box::before { content: 'KI'; position: absolute; top: -8px; left: 12px; background: var(--accent); color: #fff; font-size: 0.6rem; font-family: 'Space Mono', monospace; padding: 1px 6px; border-radius: 4px; font-style: normal; font-weight: 700; letter-spacing: 0.1em; }
   .timer-inline { font-family: 'Space Mono', monospace; font-size: 1.4rem; color: var(--accent); text-align: center; margin-top: 10px; display: none; }
   .phase-inline { text-align: center; font-size: 0.75rem; color: var(--accent); font-family: 'Space Mono', monospace; margin-top: 4px; letter-spacing: 0.1em; display: none; }
   .btn-skip { width: 100%; margin-top: 8px; background: rgba(129,140,248,0.1); border: 1px solid var(--accent2); border-radius: 10px; padding: 9px; color: var(--accent2); font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 0.85rem; cursor: pointer; display: none; }
-  .typing-cursor { display: inline-block; width: 2px; height: 1em; background: var(--accent); margin-left: 2px; vertical-align: text-bottom; animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
   @keyframes pulse-glow { 0%,100% { box-shadow: 0 0 0 0 var(--glow); } 50% { box-shadow: 0 0 20px 4px var(--glow); } }
   .card.running { animation: pulse-glow 2s ease-in-out infinite; }
@@ -402,26 +399,10 @@
     <span class="active-label" id="activeScript">Kein Skript aktiv</span>
     <span id="progressText">–</span>
   </div>
-  <div class="claude-box" id="claudeComment">Wähle ein Skript und verbinde dein Gerät.</div>
   <div class="timer-inline" id="timerInline"></div>
   <div class="phase-inline" id="phaseInline"></div>
   <button class="btn-skip" id="btnSkip">⏭ Skript/Phase überspringen</button>
 
-  <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
-    <div style="font-size:0.7rem;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:8px;">▸ KI-KOMMENTARE</div>
-    <div style="display:flex;gap:8px;margin-bottom:10px;">
-      <button id="charZaertlich" class="btn-auto" data-char="zaertlich">🌸 Zärtlich</button>
-      <button id="charDominant"  class="btn-auto" data-char="dominant">👑 Dominant</button>
-      <button id="charDirty"     class="btn-auto" data-char="dirty">🔥 Dirty</button>
-    </div>
-    <div style="display:flex;align-items:center;gap:12px;">
-      <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:0.82rem;color:var(--muted);">
-        <input type="checkbox" id="aiEnabled" style="width:15px;height:15px;accent-color:var(--success);" />
-        <span>KI generiert live neue Texte</span>
-      </label>
-      <span id="aiStatus" style="font-size:0.7rem;color:var(--muted);font-family:'Space Mono',monospace;">AUS</span>
-    </div>
-  </div>
 </div>
 
 <!-- Pause (automatisch, alle Skripte) -->
@@ -640,15 +621,12 @@
 
 const CFG = {
   PROXY: 'https://handy-proxy.stuerztobias.workers.dev',
-  AI_ENDPOINT: '/ai',        // muss im Worker angelegt werden (siehe README)
   // v3 ist Standard; mit ?api=v2 in der Adresse geht es zurück auf die alte Schnittstelle
   API: new URLSearchParams(location.search).get('api') === 'v2' ? 'v2' : 'v3',
   MAX_CMD_PER_SEC: 3,        // v3-Limit ist 240/min = 4/s. Wir bleiben drunter.
   SLIDER_DEBOUNCE: 120,
   MIN_SPEED_GAP: 5,
   MIN_DEPTH_GAP: 10,
-  COMMENT_MS: 7000,
-  AI_MS: [10000, 16000],
   HEALTH_MS: 15000,
   DEFAULT_DEPTH_VAR: 15,     // Tiefen-Jitter auch ohne aktiven Auto-Modus (in % des Fensters)
 };
@@ -702,7 +680,6 @@ const S = {
   customRhythms: {},                // { scriptId: [ {id, name, steps:[0-100,...]} ] } – aus dem Baukasten, persistiert
   auto:  { level: null, manual: false, locked: false, resumeTimer: null },
   modes: { random: false, timer: false, countdown: false, challenge: false },
-  ai:    { on: false, character: 'dominant', escalation: 0 },
   ui:    { light: false, progress: 0 },
   live:  { min: 5, max: 95, speed: 50, hist: [] },
   pattern: null,
@@ -853,17 +830,7 @@ function render() {
   EL.ohGottCard.style.display = S.play.ohGott ? 'block' : 'none';
   EL.btnSkip.style.display = on ? 'block' : 'none';
 
-  // KI
-  EL.aiEnabled.checked = S.ai.on;
-  EL.aiStatus.textContent = S.ai.on ? 'AN' : 'AUS';
-  EL.aiStatus.style.color = S.ai.on ? 'var(--success)' : 'var(--muted)';
-  ['charZaertlich','charDominant','charDirty'].forEach(id =>
-    EL[id].classList.remove('active-soft','active-medium','active-nomercy'));
   if (typeof Stroke !== 'undefined' && Stroke.el && !Stroke.dragging) Stroke.draw();
-
-  const charMap = { zaertlich:['charZaertlich','active-soft'], dominant:['charDominant','active-medium'], dirty:['charDirty','active-nomercy'] };
-  const cm = charMap[S.ai.character];
-  if (cm && EL[cm[0]]) EL[cm[0]].classList.add(cm[1]);
 }
 
 function setStatus(text, status) { S.conn.text = text; S.conn.status = status || ''; render(); }
@@ -1201,56 +1168,45 @@ const Dev = {
 const SCRIPTS = [
   { id:'pronebone', name:'Pronebone', icon:'〰️', desc:'Sanft & tief, langsam',
     depthMin:0, depthMax:100, startSpeed:20,
-    comments:['Ganz ruhig.','Lass dich fallen.','Tief und gleichmäßig.','Kein Eilen.','Atme durch.','Jede Bewegung zählt.','Bleib hier.','Tiefer noch.','Ja genau so.','Ich will dich so tief in mir spüren.','Fühl wie tief ich ihn nehme.','Ich spür dich bis ganz innen.','Du bist so verdammt gut.'],
     frames:[{t:0,p:100},{t:2500,p:0},{t:3000,p:0},{t:3800,p:100},{t:6300,p:0},{t:6800,p:0},{t:7600,p:100},{t:10100,p:0}] },
 
   { id:'edging_wurzel', name:'Wurzel', icon:'▼', desc:'Basis, tief & stabil',
     depthMin:0, depthMax:45, startSpeed:20,
-    comments:['Ganz unten.','Spür die Basis.','Tief und stabil.','Wurzel.','Atme.','Bodenlos.','Da. Genau da.','Bleib unten.','Ganz tief rein.','Nur die Wurzel – tief rein.','Ich halt dich an der Basis.','Du bist so verdammt gut.'],
     frames:[{t:0,p:0},{t:700,p:100},{t:1400,p:0},{t:2100,p:100},{t:2800,p:0},{t:3500,p:100},{t:4200,p:0}] },
 
   { id:'edging_stamm', name:'Stamm', icon:'◼', desc:'Mitte, rhythmisch',
     depthMin:20, depthMax:65, startSpeed:25,
-    comments:['Gleichmäßig.','Rhythmus halten.','Mitte.','Ausdauer.','Bewusst.','Im Takt.','Nicht hetzen.','Kontrolliert.','Ja, so.','Weiter.','Ich spür deinen Rhythmus.','So reite ich dich. Immer weiter.','Du bist so verdammt gut.'],
     frames:[{t:0,p:100},{t:800,p:0},{t:1600,p:100},{t:2400,p:0},{t:3200,p:100},{t:4000,p:0},{t:4800,p:100}] },
 
   { id:'edging_top', name:'Top', icon:'▲', desc:'Nur die Spitze',
     depthMin:60, depthMax:100, startSpeed:30,
-    comments:['Nur die Spitze.','Bleib oben.','Warte.','Noch nicht.','Halte durch.','Konzentrier dich.','Nicht nachgeben.','Fast.','Nur oben.','Nur die Eichel. Mehr kriegst du nicht.','Ich tease dich bis du bittest.','Noch nicht tiefer. Noch nicht.','Ich lass dich zappeln.'],
     frames:[{t:0,p:100},{t:600,p:0},{t:1200,p:100},{t:1800,p:0},{t:2400,p:100},{t:3000,p:0},{t:3600,p:100}] },
 
   { id:'keep_riding', name:'Keep Riding', icon:'🔄', desc:'Voller Hub, ruhig',
     depthMin:0, depthMax:100, startSpeed:22,
-    comments:['Weiter.','Nicht aufhören.','Bleib dran.','Ja.','Mehr.','Immer weiter.','Kein Ende.','Noch mehr.','Ich reite dich bis ich will.','Von ganz oben bis ganz unten.','Ich hör nicht auf – du auch nicht.','Spür jeden Zentimeter.'],
     frames:[{t:0,p:100},{t:1800,p:0},{t:3600,p:100},{t:5400,p:0},{t:7200,p:100},{t:9000,p:0},{t:10800,p:100}] },
 
   { id:'deep_seeding', name:'Deep Seeding', icon:'🌊', desc:'Schnell runter, langsam hoch',
     depthMin:0, depthMax:100, startSpeed:100,
-    comments:['Tief.','Langsam zurück.','Wellen.','Gib nach.','Unvermeidlich.','Tiefer noch.','Und wieder.','Keine Eile zurück.','Schnell rein – quälend langsam raus.','Ich zieh ihn raus… ganz… langsam.','Diese Welle hört nie auf.'],
     frames:[{t:0,p:100},{t:400,p:0},{t:3400,p:100},{t:3800,p:0},{t:6800,p:100},{t:7200,p:0},{t:10200,p:100}] },
 
   { id:'squat_ride', name:'Squat Ride', icon:'🏋️', desc:'Squat weit (0-100%) & Squat tief (0-60%)',
     depthMin:0, depthMax:100, startSpeed:100,
-    comments:['Hart tief rein.','Ganz runter.','Ich lass mich auf dich fallen. Immer wieder.','So tief – ich spür dich im Bauch.','Klatsch! Tief rein. Alles.','Oh Gott… langsam… raus…','Ich spüre jeden Millimeter wie er rausgleitet.','So langsam hoch – das macht mich verrückt.','Ich quäl dich. Ganz bewusst.','Bis nur noch die Spitze drin ist…','Halt dich fest.'],
     frames:null },
 
   { id:'ich_komme', name:'Ich komme!', icon:'💥', desc:'Top Speed – voller Hub & oberes Drittel',
     depthMin:0, depthMax:100, startSpeed:100,
-    comments:['Kein Stopp jetzt – volle Kraft.','Voller Hub bis du explodierst.','Nur die Spitze – ich melk dich leer.','Nur oben – schnell – komm jetzt.','Komm. Jetzt. Sofort.','Ich spür dass du gleich explodierst.','Gib nach – lass es raus.','Ich hör nicht auf bis du kommst.','Jetzt!!'],
     frames:null },
   { id:'aufbau', name:'Aufbau', icon:'📶', desc:'Wird mit jeder Runde tiefer',
     depthMin:0, depthMax:100, startSpeed:45,
-    comments:['Noch flach.','Etwas tiefer.','Und tiefer.','Es wird ernst.','Fast ganz unten.','Ganz. Tief.','Und von vorn.','Jede Runde ein Stück mehr.','Ich lasse dich nicht raus.','Merkst du, wie es wächst?','Bis ganz nach unten.'],
     frames:[{t:0,p:100},{t:300,p:75},{t:600,p:100},{t:900,p:60},{t:1200,p:100},{t:1500,p:45},{t:1800,p:100},{t:2100,p:30},{t:2400,p:100},{t:2700,p:15},{t:3000,p:100},{t:3300,p:0},{t:3600,p:100}] },
 
   { id:'seelensauger', name:'Seelensauger', icon:'👻', desc:'Kompromisslos – keine Gnade, kein Muster',
     depthMin:0, depthMax:100, startSpeed:92,
-    comments:['Deine Seele gehört jetzt mir.','Kein Halten mehr. Kein Zurück.','Ich nehme mir alles.','Du gehörst mir – ganz.','Kompromisslos. Ohne Gnade.','Ich sauge dich leer.','Jetzt gibt’s kein Entkommen.','Bis nichts mehr übrig ist.','Ich hör nicht auf, bis du leer bist.','Gib dich komplett auf.','Das hier kennt keine Grenzen.','Deine Kontrolle ist vorbei.'],
     frames:null },
 
   { id:'needed_creampie', name:'Creampie', icon:'🥛', desc:'Langsam hoch, halten – langsam runter, halten',
     depthMin:0, depthMax:100, startSpeed:35, initialVelocity:1,
-    comments:['Ganz langsam.','Und halten.','Spür das Warten.','Wieder runter.','Und halten.','Kein Hetzen.','Genau so.','Jede Bewegung zählt.','Bleib da. Warte drauf.','Gleich. Ganz sicher gleich.'],
     frames:null },
 ];
 const byId = id => SCRIPTS.find(s => s.id === id);
@@ -1267,9 +1223,9 @@ function fillSecondsSelect(el, presets, defaultVal) {
 
 // ── Auto-Level ─────────────────────────────────────────────
 const AUTO_LEVELS = {
-  soft:    { speedMin:8,  speedMax:25,  depthVar:10, interval:[3000,7000], comment:'Soft – ganz zart. 🌊' },
-  medium:  { speedMin:20, speedMax:55,  depthVar:20, interval:[1500,4000], comment:'Mittel – schön dabei. ⚡' },
-  nomercy: { speedMin:45, speedMax:100, depthVar:30, interval:[500,2000],  comment:'No Mercy. Kein Erbarmen. 💀' },
+  soft:    { speedMin:8,  speedMax:25,  depthVar:10, interval:[3000,7000] },
+  medium:  { speedMin:20, speedMax:55,  depthVar:20, interval:[1500,4000] },
+  nomercy: { speedMin:45, speedMax:100, depthVar:30, interval:[500,2000] },
 };
 
 // ── Rhythmus-Profile (Daten statt switch-Kaskade) ──────────
@@ -1838,6 +1794,10 @@ const seg = () => S.rhythm.segDur * 1000;
 const mv = (to, f, hold = 0, k = 1) => ({ to, f, hold, k });   // k streckt die Dauer (2 = halb so schnell)
 
 const PATTERNS = {
+  // Partnerregler ohne Skript: volle Länge, Tempo kommt aus ihrer Stufe
+  partner: function* () {
+    while (true) { yield mv(1, 1); yield mv(0, 1); }
+  },
   // Sanft & tief, langsam
   pronebone: function* () {
     while (true) {
@@ -2230,12 +2190,10 @@ const PauseMode = {
     this.nextAt = null;
     this.endsAt = Date.now() + Math.max(0, durSec) * 1000;
     S.manualPause.active = true;
-    Comments.show(`Pause – ${Math.round(durSec)}s.`);
     render();
     this.durTimer = setTimeout(() => {
       S.manualPause.active = false;
       this.endsAt = null;
-      Comments.show('Weiter geht\'s.');
       render();
       onDone();
     }, Math.max(0, durSec) * 1000);
@@ -2299,7 +2257,6 @@ async function playScript(scriptId, { keepUserSettings = null } = {}) {
 
   if (Remote.active) { Remote.active = false; Remote.token++; }
   Engine.stop();
-  Comments.stop();
   S.pattern = null;                 // Muster gilt immer nur fuer das laufende Skript
 
   const token = ++playToken;
@@ -2324,6 +2281,7 @@ async function playScript(scriptId, { keepUserSettings = null } = {}) {
   render();
 
   // Skriptwechsel: laufende Bewegung zuerst beenden, dann im richtigen Verfahren starten
+  if (Dev._starting) await Dev._starting;
   if (Dev.running && (Stream.active || Stream.wants(scriptId))) await Dev.stop();
   if (token !== playToken) return;
   Dev.wantStream = Stream.wants(scriptId) ? scriptId : null;
@@ -2344,7 +2302,6 @@ async function playScript(scriptId, { keepUserSettings = null } = {}) {
 
   Stats.startTimer();
   Progress.start();
-  Comments.start(s.comments);
   Engine.start(scriptId);
   PauseMode.scheduleNext();
 }
@@ -2365,10 +2322,8 @@ async function stopAll(showMsg = true) {
   S.play.ohGott = false;
   S.play.scriptId = null;
   S.play.startedAt = null;
-  S.ai.escalation = 0;
   S.pattern = null;
   Engine.stop();
-  Comments.stop();
   Progress.stop();
   Stats.stopTimer();
   Modes.stopAllModes();
@@ -2381,7 +2336,6 @@ async function stopAll(showMsg = true) {
   EL.progressText.textContent = '–';
   hideTimerUI();
   render();
-  if (showMsg) Comments.show('Gestoppt.');
 }
 
 // ── Fortschrittsbalken: zeigt jetzt echte Laufzeit ─────────
@@ -2794,7 +2748,7 @@ const Partner = {
   },
   broadcast() {
     const d = { type: 'state', connected: !!S.conn.connected, running: Dev.running && !Engine.paused,
-      script: Remote.active ? 'Fernbedienung' : S.play.ohGott ? 'Oh Gott' : S.play.scriptId ? byId(S.play.scriptId).name : null,
+      script: this.auto && Dev.running && !S.play.active && !Remote.active ? 'Voller Hub' : Remote.active ? 'Fernbedienung' : S.play.ohGott ? 'Oh Gott' : S.play.scriptId ? byId(S.play.scriptId).name : null,
       scriptId: S.play.scriptId, pos: Math.round(Stroke.pos), level: this.level, locked: this.locked,
       mode: S.ctrl.mode || 'standard', seg: S.rhythm.segDur };
     const text = JSON.stringify(d), age = Date.now() - (this.sentAt || 0);
@@ -2819,20 +2773,25 @@ const Partner = {
     if (this.level === 0) return this.autoStop();
     if (Remote.active) { Remote.speed = this.speed(); EL.remoteSpeed.value = Remote.speed; Remote.draw(); Remote.sendSpeed(); }
     else if (!Dev.running && !S.play.active) this.autoStart();
+    else if (this.auto && !S.play.active && !Stream.active) Dev.setVelocity(this.speed());
   },
-  // Läuft nichts, startet der gemeinsame Regler selbst: volle Länge, Tempo wie die Stufe
+  // Läuft nichts, startet der gemeinsame Regler selbst: volle Länge, Tempo wie die Stufe.
+  // Gleicher Weg wie die Skripte (HSP-Punktfolge), der auf dem Gerät nachweislich läuft.
   async autoStart() {
     if (this.autoBusy || this.locked || !S.conn.connected) return;
     this.autoBusy = true; this.auto = true;
-    Remote.min = 0; Remote.max = 100; Remote.speed = this.speed();
-    EL.remoteMin.value = 0; EL.remoteMax.value = 100; EL.remoteSpeed.value = Remote.speed; Remote.draw();
-    this.byPartner = true; const p = Remote.start(); this.byPartner = false;
-    try { await p; } finally { this.autoBusy = false; }
-    // Der Regler kann während des Starts wieder verstellt worden sein
-    if (!this.level) this.autoStop(); else if (Remote.active) this.applyLevel();
+    S.ctrl.depthMin = 0; S.ctrl.depthMax = 100; S.ctrl.mode = S.ctrl.mode || 'standard';
+    Dev.wantStream = CFG.API === 'v3' ? 'partner' : null;
+    let ok = false;
+    try { ok = await Dev.start({ velocity: this.speed(), strokeMin: 0, strokeMax: 100 }); } finally { this.autoBusy = false; }
+    if (!ok) { this.tell('Sein Gerät ließ sich nicht starten'); toast('Start fehlgeschlagen.'); return; }
+    if (!S.play.active) EL.activeScript.textContent = 'Partner: voller Hub';
+    acquireWakeLock(); render();
+    // Der Regler kann während des Starts wieder auf 0 gestellt worden sein
+    if (!this.level) this.autoStop(); else this.applyLevel();
   },
   autoStop() {
-    if (!this.auto || this.autoBusy || !Remote.active) return;
+    if (!this.auto || this.autoBusy || !Dev.running || S.play.active || Remote.active) return;
     this.auto = false; stopAll(false);
   },
   async stopByPartner() {
@@ -2857,7 +2816,7 @@ const Partner = {
     else if (d.type === 'script' && byId(d.value)) { this.notify('▶ Sie wählt ' + byId(d.value).name); this.start(d.value); }
     else if (d.type === 'mode' && ['standard', 'random', 'ultra'].includes(d.value)) { S.ctrl.mode = d.value; render(); this.notify('Sie wählt Modus ' + { standard: 'Standard', random: 'Zufall', ultra: 'Ultra' }[d.value]); }
     else if (d.type === 'seg' && Number.isFinite(n)) { S.rhythm.segDur = clamp(n, 1, 20); render(); if (d.done) this.notify('Sie stellt den Rhythmus auf ' + S.rhythm.segDur + 's'); }
-    else if (d.type === 'climax') { this.notify('💦 Sie kommt!'); Comments.show('💦 Sie kommt!'); this.start('ich_komme'); }
+    else if (d.type === 'climax') { this.notify('💦 Sie kommt!'); this.start('ich_komme'); }
   },
 
   // ── Gast ──
@@ -3351,14 +3310,13 @@ function stopPattern() {
 // ═══════════════════════════════════════════════════════════
 const OhGott = {
   timer: null,
-  texts: ['Ich spüre dich pulsieren!','Zieh ihn nicht raus!','Oh Gott, bist du hart!','Bitte hör nicht auf.','Komm tief in mich.','Ich halt dich fest – komm.','Nicht aufhören. Niemals.','Ich fühl dich zittern.','Komm in mich. Jetzt.','Lass es raus. Alles.','Spür wie ich dich melke.','Kein Entkommen. Komm.'],
 
   async run() {
     if (!S.conn.connected) return;
     Stats.recordOrgasm();
     Modes.endChallenge(true);
 
-    Engine.stop(); Comments.stop(); await Dev.stop();
+    Engine.stop(); await Dev.stop();
     Dev.wantStream = null;
 
     S.play.active = true;
@@ -3372,7 +3330,6 @@ const OhGott = {
 
     Stats.startTimer();
     Progress.start();
-    Comments.startFixed(this.texts, 8000);
     this.runFullPhase();
   },
 
@@ -3414,112 +3371,11 @@ const OhGott = {
       await delay(S.og.pause * 1000);
       if (!S.play.ohGott) return;
       await Dev.start();
-      Comments.show('…weiter.');
     }
     next();
   },
 
   stop() { clearTimeout(this.timer); this.timer = null; },
-};
-
-// ═══════════════════════════════════════════════════════════
-// KOMMENTARE + KI
-// ═══════════════════════════════════════════════════════════
-const CHARACTERS = {
-  zaertlich: { 0:['Ich spür dich so gut.','Bleib bei mir.','Du bist so sanft.','So schön.'],
-               1:['Du machst mich wahnsinnig.','Ich will mehr von dir.','Bitte hör nicht auf.','Du fühlst dich so gut an.'],
-               2:['Ich kann nicht mehr warten.','Ich will dich so tief in mir.','Mach mich fertig.'],
-               3:['Komm in mich. Bitte.','Gib mir alles. Jetzt.','Ich halte dich fest – komm.'] },
-  dominant:  { 0:['Du gehörst mir.','Ich bestimme wann du kommst.','Kein Entkommen.','Tu was ich sage.'],
-               1:['Härter. Jetzt.','Du kannst nicht aufhören.','Ich merk wie du zitterst.'],
-               2:['Du bist meins. Komplett.','Ich lass dich nicht raus.','Kein Erbarmen. Weiter.'],
-               3:['Jetzt. Sofort. Komm.','Alles gehört mir. Auch das.','Komm. Auf Befehl. Jetzt.'] },
-  dirty:     { 0:['Ich will ihn in mir. Jetzt.','Du machst mich so nass.','Ich bin so geil auf dich.'],
-               1:['Fick mich hart und tief!','Harder. Deeper. Don\'t stop.','Ich spür dich im Bauch.'],
-               2:['Jeder Tropfen gehört mir.','Fick mich bis nichts mehr kommt.'],
-               3:['Komm. Fick mich voll.','Füll mich. Jetzt sofort.','Komm in mich. Tief. Alles.'] },
-};
-
-const Comments = {
-  timer: null, aiTimer: null, pool: [], used: new Set(),
-
-  escalation() {
-    if (!S.play.startedAt) return 0;
-    const m = (Date.now() - S.play.startedAt) / 60000;
-    return m >= 15 ? 3 : m >= 10 ? 2 : m >= 5 ? 1 : 0;
-  },
-
-  buildPool(scriptComments) {
-    S.ai.escalation = this.escalation();
-    return [...scriptComments, ...(CHARACTERS[S.ai.character][S.ai.escalation] || [])];
-  },
-
-  start(scriptComments) {
-    this.stop();
-    this.pool = this.buildPool(scriptComments);
-    this.used = new Set();
-    this.show(this.pool[Math.floor(Math.random() * this.pool.length)]);
-    this.timer = setInterval(() => {
-      this.pool = this.buildPool(scriptComments);
-      if (this.used.size >= this.pool.length) this.used.clear();
-      let i, tries = 0;
-      do { i = Math.floor(Math.random() * this.pool.length); tries++; } while (this.used.has(i) && tries < 25);
-      this.used.add(i);
-      this.show(this.pool[i]);
-    }, CFG.COMMENT_MS);
-    if (S.ai.on) this.scheduleAI();
-  },
-
-  startFixed(list, every) {
-    this.stop();
-    const shuffled = [...list].sort(() => Math.random() - 0.5);
-    let i = 0;
-    const next = () => { if (!S.play.active) return; this.show(shuffled[i++ % shuffled.length]); this.timer = setTimeout(next, every); };
-    next();
-  },
-
-  stop() { clearInterval(this.timer); clearTimeout(this.timer); this.timer = null; clearTimeout(this.aiTimer); this.aiTimer = null; },
-
-  show(text) {
-    if (!text) return;
-    const box = EL.claudeComment;
-    box.textContent = '';
-    let i = 0;
-    const type = () => {
-      if (i < text.length) {
-        box.innerHTML = text.slice(0, ++i).replace(/[<>&]/g, c => ({ '<':'&lt;','>':'&gt;','&':'&amp;' }[c])) + '<span class="typing-cursor"></span>';
-        setTimeout(type, 28 + Math.random() * 18);
-      } else { box.textContent = text; }
-    };
-    type();
-  },
-
-  scheduleAI() {
-    clearTimeout(this.aiTimer);
-    if (!S.ai.on || !S.play.active) return;
-    this.aiTimer = setTimeout(async () => { await this.fetchAI(); this.scheduleAI(); }, rnd(CFG.AI_MS[0], CFG.AI_MS[1]));
-  },
-
-  // Läuft über den Worker. Der API-Key darf niemals im Browser liegen.
-  async fetchAI() {
-    if (!S.ai.on || !S.play.active) return;
-    const s = byId(S.play.scriptId);
-    try {
-      const r = await fetch(CFG.PROXY + CFG.AI_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ character: S.ai.character, escalation: this.escalation(), script: s ? s.name : 'frei' }),
-      });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const d = await r.json();
-      const text = (d && (d.text || d.comment)) || '';
-      if (text) this.show(String(text).trim());
-    } catch (e) {
-      S.ai.on = false;
-      render();
-      toast('KI-Endpunkt nicht erreichbar – im Worker /ai anlegen.');
-    }
-  },
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -3619,7 +3475,6 @@ const Modes = {
       await playScript(ph.id, { keepUserSettings: false });
     } else {
       await stopDevice();          // ← nur das Gerät. Der Zyklus lief hier früher tot.
-      Comments.show('Pause – atme durch.');
     }
   },
 
@@ -3691,7 +3546,7 @@ const Modes = {
       if (this.phaseLeft <= 0) {
         if (this.phaseIdx < CHALLENGE_PHASES.length - 1) {
           this.phaseIdx++; this.phaseLeft = CHALLENGE_PHASES[this.phaseIdx].dur; await this.chPhase(this.phaseIdx);
-        } else { this.phaseLeft = Infinity; Comments.show('Kein Entkommen mehr. 💀'); }
+        } else { this.phaseLeft = Infinity; }
       }
     }, 1000);
   },
@@ -3702,8 +3557,6 @@ const Modes = {
     await playScript(ph.id, { keepUserSettings: false });
     S.ctrl.speed = ph.from; normalizeCtrl(); render(); Dev.setVelocity(ph.from);
     EL.phaseInline.textContent = '▸ ' + ph.name.toUpperCase();
-    const taunts = ['Noch geht es. 😏','Schon warm?','Das war erst der Anfang.','Immer noch dabei?','Beeindruckend. Fast.','Jetzt wird es ernst.','Du kannst nicht aufhören.','Kein Erbarmen. 💀'];
-    Comments.show(taunts[Math.min(i, taunts.length - 1)]);
   },
 
   endChallenge(gaveUp) {
@@ -3869,8 +3722,8 @@ async function acquireWakeLock() {
 }
 function releaseWakeLock() { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }
 
-window.addEventListener('pagehide', () => { if (S.play.active || Remote.active) Dev.stopBeacon(); });
-window.addEventListener('beforeunload', () => { if (S.play.active || Remote.active) Dev.stopBeacon(); });
+window.addEventListener('pagehide', () => { if (S.play.active || Remote.active || Dev.running) Dev.stopBeacon(); });
+window.addEventListener('beforeunload', () => { if (S.play.active || Remote.active || Dev.running) Dev.stopBeacon(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) releaseWakeLock();
   else if (S.play.active || Remote.active) acquireWakeLock();
@@ -3990,12 +3843,11 @@ function bind() {
 
   document.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => {
     const lvl = b.dataset.level;
-    if (S.auto.level === lvl) { S.auto.level = null; Comments.show('Auto aus – Skript-Rhythmus laeuft weiter.'); }
+    if (S.auto.level === lvl) { S.auto.level = null; }
     else {
       S.auto.level = lvl; S.auto.manual = false; S.auto.locked = false;
       const cfg = AUTO_LEVELS[lvl];
       S.ctrl.speedMin = cfg.speedMin; S.ctrl.speed = cfg.speedMax;
-      Comments.show(cfg.comment);
       if (S.play.active) Engine.start(S.play.scriptId);
     }
     normalizeCtrl(); render();
@@ -4003,18 +3855,9 @@ function bind() {
 
   EL.manualLock.addEventListener('change', () => {
     S.auto.locked = EL.manualLock.checked;
-    if (S.auto.locked) { S.auto.level = null; S.auto.manual = true; clearTimeout(S.auto.resumeTimer); Comments.show('Manuell gesperrt – kein Auto-Eingriff.'); }
-    else Comments.show('Sperre aufgehoben.');
+    if (S.auto.locked) { S.auto.level = null; S.auto.manual = true; clearTimeout(S.auto.resumeTimer); }
     render();
   });
-
-  document.querySelectorAll('[data-char]').forEach(b => b.addEventListener('click', () => {
-    S.ai.character = b.dataset.char;
-    Comments.show({ zaertlich:'Zärtlich gewählt 🌸', dominant:'Dominant gewählt 👑', dirty:'Dirty gewählt 🔥' }[S.ai.character]);
-    render();
-  }));
-  EL.aiEnabled.addEventListener('change', () => { S.ai.on = EL.aiEnabled.checked; render(); if (S.ai.on && S.play.active) Comments.scheduleAI(); else clearTimeout(Comments.aiTimer); });
-
 
   EL.btnChallenge.addEventListener('click', () => Modes.toggleChallenge());
   EL.btnRandom.addEventListener('click', () => Modes.toggleRandom());
@@ -4036,7 +3879,6 @@ function bind() {
     EL.happyEndCard.style.display = 'none';
     await playScript('ich_komme', { keepUserSettings: false });
     S.ctrl.speed = 95; render(); Dev.setVelocity(95);
-    Comments.show('Kein Ende. Niemals. 🔁');
   });
 
 
