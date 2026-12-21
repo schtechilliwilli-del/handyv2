@@ -2611,6 +2611,121 @@ const Toy = {   // ihr Bluetooth-Toy über Intiface Central (Buttplug-Protokoll 
   },
 };
 
+// Vermittlung statt Direktverbindung: kommt durch jedes Netz (Mobilfunk, WLAN, NAT).
+// Zwei öffentliche MQTT-Server parallel; der Inhalt ist mit einem Schlüssel aus dem Link
+// verschlüsselt (AES-GCM), die Server sehen nur unlesbare Daten.
+const RELAY_URLS = () => window.RELAY_URLS || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const relayId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
+const enc = new TextEncoder(), dec = new TextDecoder();
+const mqttPacket = (type, body) => { const len = []; let n = body.length; do { len.push(n % 128 | (n > 127 ? 128 : 0)); n = Math.floor(n / 128); } while (n); return new Uint8Array([type, ...len, ...body]); };
+const mqttString = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+
+class Emitter { constructor() { this.h = {}; } on(e, f) { this.h[e] = f; } emit(e, a) { if (this.h[e]) this.h[e](a); } }
+
+class RelayConn extends Emitter {
+  constructor(peer, c) { super(); this.peer = peer; this.c = c; this.open = false; this.s = null; this.n = 0; this.last = 0; this.seen = Date.now(); }
+  send(d) { if (this.open) this.post('data', d); }
+  post(k, d) { this.peer.publish({ k, c: this.c, s: this.s, n: ++this.n, d }); }
+  start() { this.open = true; this.seen = Date.now(); clearInterval(this.timer); this.timer = setInterval(() => { if (Date.now() - this.seen > 12000) this.drop(); else this.post('ping'); }, 3000); this.emit('open'); }
+  drop() { clearInterval(this.timer); clearInterval(this.hello); if (!this.open) return; this.open = false; this.emit('close'); }
+  close() { if (this.open) this.post('bye'); this.drop(); }
+}
+
+class Relay extends Emitter {
+  constructor(id) {
+    super(); this.id = id || null; this.destroyed = false; this.open = false; this.socks = []; this.conns = new Map();
+    // Gastgeber hat eine Kennung, der Gast erfährt sie erst bei connect()
+    if (id) this.setup(id, 'h', 'g'); else setTimeout(() => { this.open = true; this.emit('open'); }, 0);
+  }
+  async setup(id, mine, theirs) {
+    const hash = async t => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(t)));
+    const room = [...await hash('raum:' + id)].slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('');
+    this.key = await crypto.subtle.importKey('raw', await hash('schluessel:' + id), 'AES-GCM', false, ['encrypt', 'decrypt']);
+    this.sub = 'hcv2/' + room + '/' + mine; this.pub = 'hcv2/' + room + '/' + theirs;
+    RELAY_URLS().forEach(url => this.socket(url));
+    this.fail = setTimeout(() => { if (!this.destroyed && !this.socks.some(w => w.ready)) this.emit('error', { type: 'Server nicht erreichbar' }); }, 9000);
+  }
+  socket(url) {
+    if (this.destroyed) return;
+    const ws = new WebSocket(url, 'mqtt'); ws.binaryType = 'arraybuffer'; this.socks.push(ws);
+    let buf = new Uint8Array(0);
+    ws.onopen = () => ws.send(mqttPacket(0x10, [...mqttString('MQTT'), 4, 2, 0, 30, ...mqttString('hc' + relayId())]));
+    ws.onmessage = e => {
+      const add = new Uint8Array(e.data), all = new Uint8Array(buf.length + add.length); all.set(buf); all.set(add, buf.length); buf = all;
+      for (;;) {
+        let i = 1, len = 0, m = 1, b;
+        do { if (i >= buf.length) return; b = buf[i++]; len += (b & 127) * m; m *= 128; } while (b & 128);
+        if (buf.length < i + len) return;
+        const type = buf[0] >> 4, body = buf.slice(i, i + len); buf = buf.slice(i + len);
+        if (type === 2) ws.send(mqttPacket(0x82, [0, 1, ...mqttString(this.sub), 0]));
+        else if (type === 9) { ws.ready = true; if (this.id && !this.open) { this.open = true; this.emit('open'); } }
+        else if (type === 3) this.incoming(body.slice(2 + (body[0] << 8 | body[1])));
+      }
+    };
+    ws.ping = setInterval(() => { if (ws.readyState === 1) ws.send(new Uint8Array([0xc0, 0])); }, 20000);
+    ws.onclose = () => { clearInterval(ws.ping); ws.ready = false; this.socks = this.socks.filter(w => w !== ws); if (!this.destroyed) setTimeout(() => this.socket(url), 3000); };
+  }
+  async publish(msg) {
+    if (!this.key) return;
+    // Reihenfolge beim Senden beibehalten
+    this.queue = (this.queue || Promise.resolve()).then(async () => {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.key, enc.encode(JSON.stringify(msg))));
+      const packet = mqttPacket(0x30, [...mqttString(this.pub), ...iv, ...data]);
+      this.socks.forEach(w => { if (w.ready && w.readyState === 1) w.send(packet); });
+    }).catch(() => {});
+  }
+  async incoming(bytes) {
+    this.inbox = (this.inbox || Promise.resolve()).then(async () => {
+      const m = JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, this.key, bytes.slice(12))));
+      if (!this.destroyed) this.handle(m);
+    }).catch(() => {});
+  }
+  handle(m) {
+    let c = this.conns.get(m.c);
+    if (this.id) {                       // Gastgeber
+      if (m.k === 'hello') {
+        if (!c) { c = new RelayConn(this, m.c); c.s = relayId(); this.conns.set(m.c, c); }
+        c.post('welcome'); return;
+      }
+      if (!c || m.s !== c.s || m.n <= c.last) return;      // doppelt (zweiter Server) oder alt
+      c.last = m.n; c.seen = Date.now();
+      if (!c.open && m.k !== 'bye') { this.emit('connection', c); c.start(); }
+    } else {                             // Gast
+      if (!c) return;
+      if (m.k === 'welcome') {
+        if (!c.open) { c.s = m.s; c.last = m.n; clearInterval(c.hello); c.start(); c.post('ping'); }
+        return;
+      }
+      if (m.s !== c.s || m.n <= c.last) return;
+      c.last = m.n; c.seen = Date.now();
+    }
+    if (m.k === 'data') c.emit('data', m.d);
+    else if (m.k === 'bye') c.drop();
+  }
+  connect(id) {
+    this.conns.forEach(o => { clearInterval(o.hello); clearInterval(o.timer); });
+    this.conns.clear();
+    const c = new RelayConn(this, relayId()); this.conns.set(c.c, c);
+    const ready = this.key ? Promise.resolve() : this.setup(id, 'g', 'h');
+    ready.then(() => {
+      let tries = 0;
+      const hello = () => {
+        if (this.destroyed || c.open) return clearInterval(c.hello);
+        if (++tries > 6) { clearInterval(c.hello); return this.emit('error', { type: 'peer-unavailable' }); }
+        this.publish({ k: 'hello', c: c.c });
+      };
+      c.hello = setInterval(hello, 1500); setTimeout(hello, 500);
+    });
+    return c;
+  }
+  reconnect() {}
+  destroy() {
+    this.conns.forEach(c => c.close()); this.destroyed = true; this.open = false; clearTimeout(this.fail);
+    setTimeout(() => this.socks.forEach(w => w.close()), 300);
+  }
+}
+
 const Partner = {
   peer: null, conn: null, level: null, cap: 50, locked: false, byPartner: false, tick: null,
   state: null, pos: 0,   // nur Gast
@@ -2619,14 +2734,6 @@ const Partner = {
   speed() { return Math.round(10 + this.level / 100 * (this.cap - 10)); },
   $(id) { return document.getElementById(id); },
 
-  load() {
-    if (window.Peer) return Promise.resolve();
-    return new Promise((ok, fail) => {
-      const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
-      s.onload = ok; s.onerror = fail; document.head.appendChild(s);
-    });
-  },
   info(t) { this.$('partnerInfo').textContent = t; },
   send(o) { if (this.conn && this.conn.open) this.conn.send(o); },
 
@@ -2643,13 +2750,11 @@ const Partner = {
   // ── Gastgeber ──
   async host() {
     if (this.peer || this.starting) return;
-    this.starting = true; this.info('Starte…');
-    try { await this.load(); } catch (e) { this.info('Verbindungsdienst nicht erreichbar.'); this.starting = false; return; }
-    this.starting = false;
+    this.info('Starte…');
     let id = ls.get('hcHostId');
     if (!id) { id = 'hc-' + [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); ls.set('hcHostId', id); }
     ls.set('hcHostOn', '1');
-    const peer = this.peer = new Peer(id, window.PEER_OPTS);
+    const peer = this.peer = new Relay(id);
     this.cap = +(ls.get('hcCap') || S.ctrl.speed); this.$('partnerCap').value = this.cap; this.$('partnerCapVal').textContent = this.cap + '%';
     this.$('partnerLink').value = location.origin + location.pathname + '?p=' + id;
     this.$('partnerHost').hidden = false; this.$('partnerShared').hidden = false; this.$('partnerStart').hidden = true;
@@ -2692,7 +2797,9 @@ const Partner = {
       script: Remote.active ? 'Fernbedienung' : S.play.ohGott ? 'Oh Gott' : S.play.scriptId ? byId(S.play.scriptId).name : null,
       scriptId: S.play.scriptId, pos: Math.round(Stroke.pos), level: this.level, locked: this.locked,
       mode: S.ctrl.mode || 'standard', seg: S.rhythm.segDur };
-    this.send(d); this.paint(d);
+    const text = JSON.stringify(d), age = Date.now() - (this.sentAt || 0);
+    if (age > 1000 || (age >= 200 && text !== this.sentText)) { this.sentAt = Date.now(); this.sentText = text; this.send(d); }
+    this.paint(d);
   },
   // Gleiche Anzeige für beide: Status, Regler, Skript, Modus, Dauer
   paint(d) {
@@ -2742,13 +2849,12 @@ const Partner = {
     ['partnerCard', 'viewCard'].forEach(id => this.$(id).classList.remove('folded'));
     this.$('partnerStart').hidden = true; this.$('partnerShared').hidden = false; this.$('partnerGuest').hidden = false;
     this.info('Verbinde…');
-    try { await this.load(); } catch (e) { this.info('Verbindungsdienst nicht erreichbar.'); return; }
     ls.set('hcPartnerOf', GUEST_ID);
     if (ls.get('hcToy')) Toy.connect();
     const retry = () => { clearTimeout(this.retryTimer); this.retryTimer = setTimeout(() => this.dial(), 4000); };
     this.dial = () => {
       if (!this.peer || this.peer.destroyed) {
-        this.peer = new Peer(window.PEER_OPTS);
+        this.peer = new Relay();
         this.peer.on('open', () => this.dial());
         this.peer.on('disconnected', () => { this.peer.destroy(); retry(); });
         this.peer.on('error', e => { this.info(e.type === 'peer-unavailable' ? 'Warte auf ihn…' : 'Verbindungsfehler: ' + e.type); retry(); });
@@ -2776,7 +2882,11 @@ const Partner = {
   slider(v, done) {
     this.touched = Date.now();
     this.$('herLevel').value = v; this.$('herLevelVal').textContent = v + '%';
-    if (GUEST_ID) { Toy.set(v); this.send({ type: 'level', value: v, done }); }
+    if (GUEST_ID) {
+      Toy.set(v); clearTimeout(this.levelTimer);
+      const go = () => { this.levelAt = Date.now(); this.send({ type: 'level', value: v, done }); };
+      if (done || Date.now() - (this.levelAt || 0) > 120) go(); else this.levelTimer = setTimeout(go, 120);
+    }
     else { this.level = v; this.applyLevel(); if (done) this.tell('🎚 Er stellt auf ' + v + '%'); }
   },
   // Beide benutzen dieselben Knöpfe
