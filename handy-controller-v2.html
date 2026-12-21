@@ -989,8 +989,11 @@ const Q = {
 const Dev = {
   running: false,   // läuft HAMP gerade wirklich?
 
+  wantStream: null,   // Skript-ID, wenn als HSP-Punktfolge gespielt werden soll
+
   setVelocity(pct) {
     const v = clamp(Math.round(pct), 0, 100);
+    if (Stream.active) { if (v !== S.ctrl.speed) Stream.override = v; else Stream.override = null; return; }
     S.live.speed = v;
     recordLive();
     const [ep, body] = P().velocity(v);
@@ -1000,6 +1003,7 @@ const Dev = {
   setStroke(min, max, { skipMinHub = false } = {}) {
     let lo = clamp(Math.round(min), 0, 100);
     let hi = clamp(Math.round(max), 0, 100);
+    if (Stream.active) return { lo, hi };   // das Fenster steckt in den Punkten
     // Durchsetzt an genau dieser einen Stelle, durch die JEDER Hub-Befehl
     // laeuft – egal ob Choreo, Rhythmus-Jitter, manueller Slider-Zug oder
     // Oh Gott. Die Skripte selbst wissen nichts davon und behalten ihre
@@ -1040,6 +1044,11 @@ const Dev = {
 
   async _doStart(initial) {
     Q.clear();
+    if (this.wantStream) {
+      if (await Stream.begin(this.wantStream)) { this.running = true; return true; }
+      Stream.halt(); this.wantStream = null;      // Rückfall auf HAMP
+      toast('HSP-Start fehlgeschlagen, nutze das alte Verfahren.');
+    }
     const [mep, mbody] = P().mode(P().modeHamp);
     const modeRes = await api(mep, 'PUT', mbody);
     await delay(120);
@@ -1094,14 +1103,16 @@ const Dev = {
   async stop() {
     Q.clear();
     this.running = false;
-    const [ep, body] = P().stop();
+    const streaming = Stream.active;
+    Stream.halt();
+    const [ep, body] = streaming ? ['/hsp/stop', {}] : P().stop();
     await api(ep, 'PUT', body);
   },
 
   // Für pagehide: muss synchron raus, sonst läuft das Gerät weiter.
   stopBeacon() {
     if (!S.conn.key) return;
-    const [ep, body] = P().stop();
+    const [ep, body] = Stream.active ? ['/hsp/stop', {}] : P().stop();
     try {
       const blob = new Blob([JSON.stringify({ ...body, _key: S.conn.key })], { type: 'application/json' });
       navigator.sendBeacon(apiUrl(ep) + '?key=' + encodeURIComponent(S.conn.key), blob);
@@ -1752,6 +1763,197 @@ function* poolGenerator(pool) {
 }
 
 // ═══════════════════════════════════════════════════════════
+// HSP-SKRIPTE (nur API v3) – echte Punktfolgen {t, x} statt HAMP-Pendeln.
+// Jeder Schritt: to = Ziel als Anteil (0 = tief, 1 = oben) des eingestellten
+// Tiefen-Fensters, f = Anteil im Tempo-Fenster, hold = Stillstand danach (ms).
+// Der Ablauf folgt der Beschreibung des Skripts.
+// ═══════════════════════════════════════════════════════════
+const seg = () => S.rhythm.segDur * 1000;
+const mv = (to, f, hold = 0, k = 1) => ({ to, f, hold, k });   // k streckt die Dauer (2 = halb so schnell)
+
+const PATTERNS = {
+  // Sanft & tief, langsam
+  pronebone: function* () {
+    while (true) {
+      for (let i = 0; i < 4; i++) { yield mv(rnd(0.55, 0.65), 0.2); yield mv(0, 0.2, 250); }
+      for (let i = 0; i < 2; i++) { yield mv(1, 0.25); yield mv(0, 0.2, 600); }
+    }
+  },
+  // Basis, tief & stabil
+  edging_wurzel: function* () {
+    while (true) {
+      for (let i = 0; i < 8; i++) { yield mv(1, 0.45); yield mv(0, 0.45); }
+      for (let i = 0; i < 3; i++) { yield mv(0.5, 0.3); yield mv(0, 0.3, 300); }
+    }
+  },
+  // Mitte, rhythmisch: kurz, kurz, lang
+  edging_stamm: function* () {
+    while (true) {
+      for (let i = 0; i < 2; i++) { yield mv(0.65, 0.55); yield mv(0.25, 0.55); }
+      yield mv(1, 0.6); yield mv(0, 0.6, 150);
+    }
+  },
+  // Nur die Spitze (bleibt im Fenster, kein tiefer Hub)
+  edging_top: function* () {
+    while (true) {
+      const n = Math.round(rnd(6, 12));
+      for (let i = 0; i < n; i++) { yield mv(1, 0.4); yield mv(rnd(0.3, 0.45), 0.4); }
+      yield mv(1, 0.25); yield mv(0, 0.25, 200); yield mv(1, 0.25, 500);
+    }
+  },
+  // Voller Hub, ruhig: völlig gleichmäßig
+  keep_riding: function* () {
+    while (true) { yield mv(1, 0.4); yield mv(0, 0.4); }
+  },
+  // Schnell runter, langsam hoch
+  deep_seeding: function* () {
+    while (true) { yield mv(1, 0.7, 0, 3.5); yield mv(0, 0.7, 300); }   // hoch dauert 3,5x so lang
+  },
+  // Squat weit (0-100%) und Squat tief (0-60%), runter doppelt so schnell
+  squat_ride: function* () {
+    while (true) {
+      for (let i = 0; i < 2; i++) { yield mv(1, 0.8, 0, 2); yield mv(0, 0.8, 120); }
+      const t = Math.round(rnd(4, 6));
+      for (let i = 0; i < t; i++) { yield mv(0.6, 0.8, 0, 2); yield mv(0, 0.8, 80); }
+    }
+  },
+  // Top Speed: voller Hub und oberes Drittel
+  ich_komme: function* () {
+    while (true) {
+      for (let i = 0; i < 4; i++) { yield mv(1, 1); yield mv(0, 1); }
+      for (let i = 0; i < 6; i++) { yield mv(1, 1); yield mv(0.66, 1); }
+    }
+  },
+  // Wird mit jeder Runde tiefer
+  aufbau: function* () {
+    while (true) {
+      for (const d of [0.75, 0.6, 0.45, 0.3, 0.15, 0]) {
+        for (let i = 0; i < 3; i++) { yield mv(1, 0.5); yield mv(d, 0.5); }
+      }
+      yield mv(1, 0.3); yield mv(0, 0.3, 900);
+    }
+  },
+  // Kompromisslos: keine Gnade, kein Muster
+  seelensauger: function* () {
+    let pos = 0;
+    while (true) {
+      let to = Math.random();
+      if (Math.abs(to - pos) < 0.3) to = pos > 0.5 ? rnd(0, 0.2) : rnd(0.8, 1);
+      pos = to;
+      yield mv(to, rnd(0.7, 1));
+    }
+  },
+  // Langsam hoch, halten – langsam runter, halten
+  needed_creampie: function* () {
+    while (true) { yield mv(1, 0, seg(), 2.5); yield mv(0, 0, seg(), 2.5); }
+  },
+};
+
+const Stream = {
+  active: false, script: null, gen: null, timer: null, sig: '', sent: [], index: 0,
+  startedAt: 0, override: null, busy: false, lastSend: 0, token: 0,
+
+  wants(id) { return CFG.API === 'v3' && PATTERNS[id] && !(S.customRhythms[id] || []).length; },
+  settings() {
+    return [S.ctrl.depthMin, S.ctrl.depthMax, S.ctrl.speedMin, S.ctrl.speed, S.ctrl.mode, S.auto.level, S.rhythm.segDur].join('|');
+  },
+  head() { return Date.now() - this.startedAt; },
+
+  // Position, an der das Gerät zur Zeit t laut gesendeter Punkte steht
+  posAt(t) {
+    const p = this.sent;
+    for (let i = 1; i < p.length; i++) {
+      if (p[i].t >= t) {
+        const a = p[i - 1], b = p[i];
+        return a.x + (b.x - a.x) * clamp((t - a.t) / Math.max(1, b.t - a.t), 0, 1);
+      }
+    }
+    return p.length ? p[p.length - 1].x : clamp(S.ctrl.depthMin, 0, 100);
+  },
+
+  // Punkte erzeugen, bis die Folge bei `until` ms angekommen ist
+  build(t, x, until) {
+    const pts = [];
+    while (t < until && pts.length < 98) {
+      const st = this.gen.next().value;
+      const lo = S.ctrl.depthMin, hi = S.ctrl.depthMax;
+      const to = clamp(Math.round(lo + st.to * (hi - lo)), 0, 100);
+      let pct = this.override ?? Engine.toSpeed(st.f);
+      let hold = st.hold;
+      const mode = S.ctrl.mode || 'standard';
+      if (mode === 'ultra') { pct = clamp(pct * rnd(1, 2), 0, 100); hold = 0; }
+      else if (mode === 'random') { pct = clamp(pct * rnd(0.7, 1.4), 1, 100); hold = Math.round(hold * rnd(0.6, 1.3)); }
+      const mm = Math.abs(to - x) / 100 * 96;
+      const full = mm / (32 + clamp(pct, 0, 100) / 100 * 318) * 1000;
+      const ms = Math.max(80, Math.round(Math.min(full * (st.k || 1), mm / 32 * 1000)));
+      t += ms; x = to;
+      pts.push({ t, x });
+      if (hold > 0) { t += Math.round(hold); pts.push({ t, x }); }
+      S.live.speed = Math.round(pct);
+    }
+    return pts;
+  },
+
+  async send(points, flush) {
+    this.index += points.length;
+    this.lastSend = Date.now();
+    return api('/hsp/add', 'PUT', { points, flush, tail_point_stream_index: this.index });
+  },
+
+  async begin(id) {
+    this.halt();
+    const token = this.token;
+    this.script = id; this.override = null; this.index = 0; this.sig = this.settings();
+    this.gen = PATTERNS[id]();
+    const [ep, body] = P().stroke(0, 100);          // Gerät: voller Weg, das Fenster rechnet die Seite
+    await api(ep, 'PUT', body);
+    const setup = await api('/hsp/setup', 'PUT', { stream_id: Math.floor(Math.random() * 1e6) + 1 });
+    if (!setup.ok || token !== this.token) return false;
+    const x0 = clamp(Math.round(S.ctrl.depthMin), 0, 100);
+    this.sent = [{ t: 0, x: x0 }, { t: 600, x: x0 }];
+    this.sent.push(...this.build(600, x0, 5000));
+    const add = await this.send(this.sent, true);
+    if (!add.ok || token !== this.token) return false;
+    const play = await api('/hsp/play', 'PUT', { start_time: 0, server_time: Date.now(), playback_rate: 1, loop: false });
+    if (!play.ok || token !== this.token) return false;
+    this.startedAt = Date.now();
+    this.active = true;
+    S.live.min = S.ctrl.depthMin; S.live.max = S.ctrl.depthMax; recordLive();
+    this.timer = setTimeout(() => this.pump(), 300);
+    return true;
+  },
+
+  // Puffer nachfüllen; bei verstellten Reglern sofort neu planen
+  async pump() {
+    if (!this.active) return;
+    const token = this.token;
+    try {
+      const now = this.head();
+      const sig = this.settings() + '|' + this.override;
+      const changed = sig !== this.sig + '|' + this.appliedOverride;
+      const last = this.sent[this.sent.length - 1].t;
+      if (changed && Date.now() - this.lastSend > 700) {
+        this.sig = this.settings(); this.appliedOverride = this.override;
+        const t = now + 400, x = Math.round(this.posAt(t));
+        const fresh = [{ t, x }, ...this.build(t, x, t + 4000)];
+        this.sent = [{ t: now, x: Math.round(this.posAt(now)) }, ...fresh];
+        S.live.min = S.ctrl.depthMin; S.live.max = S.ctrl.depthMax; recordLive();
+        await this.send(fresh, true);
+      } else if (last - now < 3000) {
+        const tail = this.sent[this.sent.length - 1];
+        const more = this.build(tail.t, tail.x, now + 6000);
+        this.sent = this.sent.filter(p => p.t > now - 8000).concat(more);
+        recordLive();
+        if (more.length) await this.send(more, false);
+      }
+    } catch (e) {}
+    if (token === this.token && this.active) this.timer = setTimeout(() => this.pump(), 300);
+  },
+
+  halt() { this.token++; this.active = false; this.appliedOverride = null; this.override = null; clearTimeout(this.timer); this.timer = null; },
+};
+
+// ═══════════════════════════════════════════════════════════
 // ENGINE – ein einziger Scheduler.
 // Ersetzt Rhythmus-Timer + Preset-Timer + Auto-Variation.
 // ═══════════════════════════════════════════════════════════
@@ -1817,6 +2019,8 @@ const Engine = {
     }
 
     if (this.idle()) { this.timer = setTimeout(() => this.tick(), 700); return; }
+
+    if (Stream.active) { this.timer = setTimeout(() => this.tick(), 200); return; }
 
     let wait = 900;
     try {
@@ -2047,6 +2251,11 @@ async function playScript(scriptId, { keepUserSettings = null } = {}) {
   EL.activeScript.textContent = s.name;
   render();
 
+  // Skriptwechsel: laufende Bewegung zuerst beenden, dann im richtigen Verfahren starten
+  if (Dev.running && (Stream.active || Stream.wants(scriptId))) await Dev.stop();
+  if (token !== playToken) return;
+  Dev.wantStream = Stream.wants(scriptId) ? scriptId : null;
+
   const ok = await Dev.start(s.initialVelocity != null
     ? { velocity: s.initialVelocity, strokeMin: S.ctrl.depthMin, strokeMax: S.ctrl.depthMax }
     : null);
@@ -2059,7 +2268,7 @@ async function playScript(scriptId, { keepUserSettings = null } = {}) {
   // Max Speed gerade eingestellt ist – sonst gaebe es beim Start einen
   // kurzen Ruck auf die alte Geschwindigkeit, bevor die eigene Choreo im
   // naechsten Tick uebernimmt.
-  Dev.setVelocity(s.initialVelocity ?? S.ctrl.speed);
+  if (!Stream.active) Dev.setVelocity(s.initialVelocity ?? S.ctrl.speed);
 
   Stats.startTimer();
   Progress.start();
@@ -2438,6 +2647,8 @@ const Remote = {
     this.active = true;
     EL.activeScript.textContent = 'Fernbedienung';
     render();
+    if (Stream.active) await Dev.stop();
+    Dev.wantStream = null;
     const ok = await Dev.start({ velocity: this.speed, strokeMin: this.min, strokeMax: this.max });
     if (token !== this.token || !this.active) { if (!S.play.active) await Dev.stop(); return; }
     if (!ok) { this.off(); setStatus('Start fehlgeschlagen', 'error'); return; }
@@ -2517,6 +2728,7 @@ const OhGott = {
     Modes.endChallenge(true);
 
     Engine.stop(); Comments.stop(); await Dev.stop();
+    Dev.wantStream = null;
 
     S.play.active = true;
     S.play.ohGott = true;
