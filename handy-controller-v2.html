@@ -390,9 +390,9 @@
   </div>
 </div>
 
-<!-- Edging Top: Volltreffer-Intervall -->
+<!-- Top: Volltreffer-Intervall -->
 <div class="card" id="edgingTopCard" style="display:none">
-  <div class="card-title">▸ Volltreffer-Intervall (Edging Top)</div>
+  <div class="card-title">▸ Volltreffer-Intervall (Top)</div>
   <div class="slider-row">
     <span class="slider-label">Min</span>
     <input type="range" id="etIntervalMin" min="5" max="55" value="15" />
@@ -661,7 +661,7 @@ function normalizeCtrl() {
 
 // ── Anzeige aus dem Zustand erzeugen ───────────────────────
 // Gemeinsame Anzeige-Logik fuer alle "Volltreffer-Intervall"-Karten
-// (Edging Top, Deep Seeding, Squat Ride, ...) – Slider, Zahl und Balken.
+// (Top, Deep Seeding, Squat Ride, ...) – Slider, Zahl und Balken.
 function renderIntervalCard(prefix, state) {
   const scale = 60;
   EL[prefix + 'IntervalMin'].value = state.intervalMin;
@@ -1007,7 +1007,7 @@ const Dev = {
     // Geraet zuletzt an Tempo/Zone gespeichert hatte (vom vorherigen
     // Skript!) – nicht mit dem, was wir GLEICH danach ueber die
     // (gedrosselte) Queue schicken wollen. Wer beim Start bewusst eine
-    // bestimmte Anfangsgeschwindigkeit braucht (z.B. Needed Creampie: ganz
+    // bestimmte Anfangsgeschwindigkeit braucht (z.B. Creampie: ganz
     // langsam beginnen, egal was vorher lief), muss sie deshalb HIER,
     // direkt und ungedrosselt, VOR dem eigentlichen Start-Befehl setzen –
     // sonst bewegt sich das Geraet kurz mit der alten Geschwindigkeit,
@@ -1087,17 +1087,17 @@ const SCRIPTS = [
     comments:['Ganz ruhig.','Lass dich fallen.','Tief und gleichmäßig.','Kein Eilen.','Atme durch.','Jede Bewegung zählt.','Bleib hier.','Tiefer noch.','Ja genau so.','Ich will dich so tief in mir spüren.','Fühl wie tief ich ihn nehme.','Ich spür dich bis ganz innen.','Du bist so verdammt gut.'],
     frames:[{t:0,p:100},{t:2500,p:0},{t:3000,p:0},{t:3800,p:100},{t:6300,p:0},{t:6800,p:0},{t:7600,p:100},{t:10100,p:0}] },
 
-  { id:'edging_wurzel', name:'Edging Wurzel', icon:'▼', desc:'Basis, tief & stabil',
+  { id:'edging_wurzel', name:'Wurzel', icon:'▼', desc:'Basis, tief & stabil',
     depthMin:0, depthMax:45, startSpeed:20,
     comments:['Ganz unten.','Spür die Basis.','Tief und stabil.','Wurzel.','Atme.','Bodenlos.','Da. Genau da.','Bleib unten.','Ganz tief rein.','Nur die Wurzel – tief rein.','Ich halt dich an der Basis.','Du bist so verdammt gut.'],
     frames:[{t:0,p:0},{t:700,p:100},{t:1400,p:0},{t:2100,p:100},{t:2800,p:0},{t:3500,p:100},{t:4200,p:0}] },
 
-  { id:'edging_stamm', name:'Edging Stamm', icon:'◼', desc:'Mitte, rhythmisch',
+  { id:'edging_stamm', name:'Stamm', icon:'◼', desc:'Mitte, rhythmisch',
     depthMin:20, depthMax:65, startSpeed:25,
     comments:['Gleichmäßig.','Rhythmus halten.','Mitte.','Ausdauer.','Bewusst.','Im Takt.','Nicht hetzen.','Kontrolliert.','Ja, so.','Weiter.','Ich spür deinen Rhythmus.','So reite ich dich. Immer weiter.','Du bist so verdammt gut.'],
     frames:[{t:0,p:100},{t:800,p:0},{t:1600,p:100},{t:2400,p:0},{t:3200,p:100},{t:4000,p:0},{t:4800,p:100}] },
 
-  { id:'edging_top', name:'Edging Top', icon:'▲', desc:'Nur die Spitze',
+  { id:'edging_top', name:'Top', icon:'▲', desc:'Nur die Spitze',
     depthMin:60, depthMax:100, startSpeed:30,
     comments:['Nur die Spitze.','Bleib oben.','Warte.','Noch nicht.','Halte durch.','Konzentrier dich.','Nicht nachgeben.','Fast.','Nur oben.','Nur die Eichel. Mehr kriegst du nicht.','Ich tease dich bis du bittest.','Noch nicht tiefer. Noch nicht.','Ich lass dich zappeln.'],
     frames:[{t:0,p:100},{t:600,p:0},{t:1200,p:100},{t:1800,p:0},{t:2400,p:100},{t:3000,p:0},{t:3600,p:100}] },
@@ -1106,11 +1106,6 @@ const SCRIPTS = [
     depthMin:5, depthMax:95, startSpeed:22,
     comments:['Weiter.','Nicht aufhören.','Bleib dran.','Ja.','Mehr.','Immer weiter.','Kein Ende.','Noch mehr.','Ich reite dich bis ich will.','Von ganz oben bis ganz unten.','Ich hör nicht auf – du auch nicht.','Spür jeden Zentimeter.'],
     frames:[{t:0,p:100},{t:1800,p:0},{t:3600,p:100},{t:5400,p:0},{t:7200,p:100},{t:9000,p:0},{t:10800,p:100}] },
-
-  { id:'deepthroat', name:'Deepthroat', icon:'↕️', desc:'Voller Hub, schneller',
-    depthMin:2, depthMax:100, startSpeed:35,
-    comments:['Voller Hub.','Ganz rein.','Bis zum Anschlag.','Tief.','Komplett.','Alles.','Kein Zentimeter übrig.','Härter, härter!','Ja! Genau so! Weiter!','So hart – ich komme gleich.','Voller Hub – ich will alles.','Harder. Deeper. Don\'t stop.'],
-    frames:[{t:0,p:100},{t:500,p:0},{t:1000,p:100},{t:1500,p:0},{t:2000,p:100},{t:2500,p:0},{t:3000,p:100}] },
 
   { id:'deep_seeding', name:'Deep Seeding', icon:'🌊', desc:'Schnell runter, langsam hoch',
     depthMin:2, depthMax:100, startSpeed:40,
@@ -1122,20 +1117,10 @@ const SCRIPTS = [
     comments:['Hart tief rein.','Ganz runter.','Ich lass mich auf dich fallen. Immer wieder.','So tief – ich spür dich im Bauch.','Klatsch! Tief rein. Alles.','Oh Gott… langsam… raus…','Ich spüre jeden Millimeter wie er rausgleitet.','So langsam hoch – das macht mich verrückt.','Ich quäl dich. Ganz bewusst.','Bis nur noch die Spitze drin ist…','Halt dich fest.'],
     frames:null },
 
-  { id:'milking_hard', name:'Milking Hard', icon:'⚡', desc:'Schnell mit Pausen',
-    depthMin:0, depthMax:100, startSpeed:80,
-    comments:['Kein Halten.','Schnell.','Pause.','Weiter.','Lass los.','Und wieder.','Nicht aufhören.','Noch einmal.','Ja – so!','Härter, härter!','Rein. Tief. Schnell. Jetzt.','Fick mich bis ich schreie.'],
-    frames:null },
-
   { id:'ich_komme', name:'Ich komme!', icon:'💥', desc:'Top Speed – voller Hub & oberes Drittel',
     depthMin:0, depthMax:100, startSpeed:100,
     comments:['Kein Stopp jetzt – volle Kraft.','Voller Hub bis du explodierst.','Nur die Spitze – ich melk dich leer.','Nur oben – schnell – komm jetzt.','Komm. Jetzt. Sofort.','Ich spür dass du gleich explodierst.','Gib nach – lass es raus.','Ich hör nicht auf bis du kommst.','Jetzt!!'],
     frames:null },
-  { id:'herzschlag', name:'Herzschlag', icon:'💓', desc:'Zwei kurz und tief, dann Ruhe',
-    depthMin:0, depthMax:100, startSpeed:55,
-    comments:['Zwei Schläge.','Und Ruhe.','Spürst du den Puls?','Doppelt. Tief.','Warte darauf.','Wieder zwei.','Der Takt lässt dich nicht los.','Bum. Bum. Pause.','Ich halte den Rhythmus.','Immer zwei. Nie drei.'],
-    frames:[{t:0,p:100},{t:200,p:10},{t:400,p:100},{t:600,p:10},{t:800,p:100},{t:1000,p:85},{t:1200,p:100},{t:1400,p:85},{t:1600,p:100}] },
-
   { id:'aufbau', name:'Aufbau', icon:'📶', desc:'Wird mit jeder Runde tiefer',
     depthMin:0, depthMax:100, startSpeed:45,
     comments:['Noch flach.','Etwas tiefer.','Und tiefer.','Es wird ernst.','Fast ganz unten.','Ganz. Tief.','Und von vorn.','Jede Runde ein Stück mehr.','Ich lasse dich nicht raus.','Merkst du, wie es wächst?','Bis ganz nach unten.'],
@@ -1146,13 +1131,9 @@ const SCRIPTS = [
     comments:['Deine Seele gehört jetzt mir.','Kein Halten mehr. Kein Zurück.','Ich nehme mir alles.','Du gehörst mir – ganz.','Kompromisslos. Ohne Gnade.','Ich sauge dich leer.','Jetzt gibt’s kein Entkommen.','Bis nichts mehr übrig ist.','Ich hör nicht auf, bis du leer bist.','Gib dich komplett auf.','Das hier kennt keine Grenzen.','Deine Kontrolle ist vorbei.'],
     frames:null },
 
-  { id:'needed_creampie', name:'Needed Creampie', icon:'🥛', desc:'Langsam hoch, halten – langsam runter, halten',
+  { id:'needed_creampie', name:'Creampie', icon:'🥛', desc:'Langsam hoch, halten – langsam runter, halten',
     depthMin:0, depthMax:100, startSpeed:35, initialVelocity:1,
     comments:['Ganz langsam.','Und halten.','Spür das Warten.','Wieder runter.','Und halten.','Kein Hetzen.','Genau so.','Jede Bewegung zählt.','Bleib da. Warte drauf.','Gleich. Ganz sicher gleich.'],
-    frames:null },
-  { id:'haerten', name:'Härten!', icon:'🛡️', desc:'Wurzel → 100% → Stamm → 100% → Top → 1s Pause → Pronebone',
-    depthMin:0, depthMax:100, startSpeed:15,
-    comments:['Härten… jede Bewegung brennt.','Zieh ihn quälend langsam vor.','Top… Stamm… Wurzel.','An der Wurzel halten.','Laaaangsam hoch auf 80%.','Und wieder ganz langsam runter.','Jetzt komplett hoch…','Pause. 2 Sekunden Atmen.','Und von vorn. Keinen Millimeter schneller.'],
     frames:null },
 ];
 const byId = id => SCRIPTS.find(s => s.id === id);
@@ -1182,9 +1163,7 @@ const RHYTHM = {
   edging_stamm:  { base:[0.60,0.80], burst:0.25, burstF:[0.85,1.0], every:[700,1600] },
   edging_top:    { base:[0.60,0.80], burst:0.25, burstF:[0.85,1.0], every:[700,1600] },
   keep_riding:   { base:[0.65,0.85], burst:0.08, burstF:[0.9,1.0],  every:[1000,2500] },
-  deepthroat:    { base:[0.70,1.00], burst:0.20, burstF:[0.0,0.15], every:[450,1100] },
   deep_seeding:  { base:[0.30,0.60], burst:0.50, burstF:[0.85,1.0], every:[500,1400] },
-  herzschlag:    { base:[0.55,0.75], burst:0.15, burstF:[0.9,1.0], every:[600,1400] },
   aufbau:        { base:[0.40,0.80], burst:0.10, burstF:[0.9,1.0], every:[900,2000] },
   _default:      { base:[0.5,0.9],   burst:0.2,  burstF:[0.8,1.0],  every:[800,1800] },
 };
@@ -1194,7 +1173,7 @@ const RHYTHM = {
 // Dadurch respektiert jede Choreo die Slider automatisch.
 // ═══════════════════════════════════════════════════════════
 // ZONEN-FABRIKEN – der Schaft in drei Bereiche gedacht, wie schon in
-// den Skriptnamen (Edging Wurzel/Stamm/Top): Wurzel = Basis (niedrige
+// den Skriptnamen (Wurzel/Stamm/Top): Wurzel = Basis (niedrige
 // %), Stamm = Mitte, Top = Spitze/Eichel (hohe %). Statt dass jede
 // Choreo ihre eigene Zonen-Logik von Hand zusammenbaut, erzeugen diese
 // Fabriken einzelne zufaellige Schritte (Position, Hublaenge, Tempo)
@@ -1241,14 +1220,14 @@ function* zonePhase(zoneName, opts, segSecOverride) {
 }
 
 // ── Rhythmus + Volltreffer ──────────────────────────────────
-// Nach dem Vorbild von Edging Top: ein kontinuierlicher, sich staendig
+// Nach dem Vorbild von Top: ein kontinuierlicher, sich staendig
 // wiederholender "Rhythmus" (rhythmStepFn liefert jeweils einen Schritt),
 // unterbrochen von einem selteneren "Volltreffer" (volltrefferStepsFn
 // liefert ein oder mehrere Schritte, z.B. schneller Fall + kurzes
 // Wackeln). Das Intervall zwischen zwei Volltreffern (Start-zu-Start)
 // kommt aus intervalState {intervalMin, intervalMax} in Sekunden –
 // UNABHAENGIG vom allgemeinen Rhythmus-Regler, der nur die Zonen-Choreos
-// steuert. Gleiche Timing-Technik wie bei Edging Top: die Gesamtdauer
+// steuert. Gleiche Timing-Technik wie bei Top: die Gesamtdauer
 // der Volltreffer-Schritte wird vom Budget abgezogen, damit der echte
 // Abstand stimmt statt nur die Zeit bis zum letzten Rhythmus-Schritt.
 function* rhythmWithVolltreffer(rhythmStepFn, volltrefferStepsFn, intervalState) {
@@ -1274,7 +1253,7 @@ function* rhythmWithVolltreffer(rhythmStepFn, volltrefferStepsFn, intervalState)
 // Zonen-Choreos oben). Jede Phase ist eine von drei Sorten:
 //  - { pos, factor, speed }        – Bewegung zu einer festen Zielposition
 //    (0-100%, oder 'toggle' fuer "zum jeweils anderen Ende") mit FESTER
-//    Geschwindigkeit (0-100, nach dem Vorbild von Edging Top: der
+//    Geschwindigkeit (0-100, nach dem Vorbild von Top: der
 //    Volltreffer dort hat immer f:1.0, egal wie das Intervall steht).
 //    "factor" steuert NUR die Dauer, nie das Tempo – dreht der Nutzer am
 //    Rhythmus-Regler, aendert sich also nur, wie lange/oft etwas laeuft,
@@ -1285,7 +1264,7 @@ function* rhythmWithVolltreffer(rhythmStepFn, volltrefferStepsFn, intervalState)
 //    Squat Ride).
 //  - { stand:true, fixedSec } – echtes Stillstehen (Geschwindigkeit 0) fuer
 //    eine FESTE Anzahl Sekunden, unabhaengig vom Rhythmus-Regler (z.B. "1
-//    Sek. stehen" bei Needed Creampie – das soll immer 1s bleiben, auch
+//    Sek. stehen" bei Creampie – das soll immer 1s bleiben, auch
 //    wenn der Regler fuer die Bewegungsphasen anders steht).
 // "factor" ist der Zeitanteil relativ zu S.rhythm.segDur (1 = Reglerwert,
 // 0.3 = kuerzer, 1.5 = laenger). Phasen mit "fixedSec" ignorieren den
@@ -1365,7 +1344,7 @@ const CHOREO = {
     }
   },
 
-  // Edging Wurzel (Nutzt das eingestellte Fenster 0% - 100% voll aus)
+  // Wurzel (Nutzt das eingestellte Fenster 0% - 100% voll aus)
   edging_wurzel: function* () {
     const subZones = [
       { name: 'full',  dLo: 0.00, dHi: 1.00, speedFrac: [0.35, 0.60] },
@@ -1390,7 +1369,7 @@ const CHOREO = {
     }
   },
 
-  // Edging Stamm (Nutzt das eingestellte Fenster bis 100% aus)
+  // Stamm (Nutzt das eingestellte Fenster bis 100% aus)
   edging_stamm: function* () {
     const subZones = [
       { name: 'full',  dLo: 0.20, dHi: 1.00, speedFrac: [0.45, 0.65] },
@@ -1415,7 +1394,7 @@ const CHOREO = {
     }
   },
 
-      // Edging Top mit 3 Modi: Standard, Zufall (Random) und Ultra
+      // Top mit 3 Modi: Standard, Zufall (Random) und Ultra
   edging_top: function* () {
     const subZones = [
       { name: 'full',  dLo: 0.00, dHi: 1.00, speedFrac: [0.35, 0.60] },
@@ -1512,20 +1491,6 @@ const CHOREO = {
     }
   },
 
-  // Deepthroat: Voller Hub, schneller
-  deepthroat: function* () {
-    while (true) {
-      // 1. Dreifach schneller Stoß oben
-      for (let i = 0; i < 3; i++) {
-        yield { f: 0.75, dLo: 0.50, dHi: 1.0, hold: 800 };
-      }
-      // 2. Tiefer Vollauslenkungs-Durchstoß
-      yield { f: 0.85, dLo: 0.0, dHi: 1.0, hold: 1200 };
-      // 3. Schneller Rhythmus voller Hub
-      yield { f: 0.70, dLo: 0.0, dHi: 0.95, hold: 1500 };
-    }
-  },
-
   // Deep Seeding: Schnell runter, langsam hoch
   deep_seeding: function* () {
     yield* rhythmWithVolltreffer(
@@ -1569,16 +1534,6 @@ const CHOREO = {
     }
   },
 
-    // Milking Hard: Schnell mit Pausen
-  milking_hard: function* () {
-    const shapes = [ [0.00,1.00], [0.00,1.00], [0.50,1.00], [0.00,1.00], [0.65,1.00] ];
-    let i = 0;
-    while (true) {
-      const [lo, hi] = shapes[i++ % shapes.length];
-      yield { f: 0.95, dLo: lo, dHi: hi, hold: Math.round(rnd(1200, 2500)) };
-    }
-  },
-
   // Ich komme!: Top Speed – voller Hub & oberes Drittel
   ich_komme: function* () {
     const shapes = [ [0.00,1.00], [0.00,1.00], [0.65,1.00], [0.00,1.00], [0.65,1.00] ];
@@ -1587,15 +1542,6 @@ const CHOREO = {
       const [lo, hi] = shapes[i++ % shapes.length];
       yield { f: 1.0, dLo: lo, dHi: hi, hold: Math.round(rnd(800, 1600)) };
     }
-  },
-
-  // Herzschlag: Zwei kurz und tief, dann Ruhe
-  herzschlag: function* () {
-    yield* phaseChoreo([
-      { pos: 'toggle', factor: 1.5, speed: 20 },
-      { pos: 'toggle', factor: 1.5, speed: 20 },
-      { pos: 'toggle', factor: 0.3, speed: 90 },
-    ]);
   },
 
   // Aufbau: Wandert schrittweise von Top -> Stamm -> Wurzel -> Pronebone
@@ -1635,54 +1581,9 @@ const CHOREO = {
     }
   },
 
-  // Needed Creampie: Langsam hoch, halten – langsam runter, halten
+  // Creampie: Langsam hoch, halten – langsam runter, halten
   needed_creampie: funscriptChoreo(BEATBOX_ACTIONS),
 
-  // Härten!: Wurzel -> Vor zu 100% -> Runter zu 0% -> Stamm -> Vor zu 100% -> Runter zu 0% -> Top -> 1s Pause oben -> Pronebone
-  haerten: function* () {
-    const runSubRhythm = function* (genFn, durationMs) {
-      const gen = genFn();
-      const t0 = Date.now();
-      while (Date.now() - t0 < durationMs) {
-        const { value, done } = gen.next();
-        if (done) break;
-        // In Härten: Jede Vorwärtsbewegung (hohe dHi oder Bewegung nach oben) extrem langsam fahren (f: 0.02)
-        let step = { ...value };
-        if (step.dHi > 0.70) {
-          step.f = Math.min(step.f, 0.05);
-        }
-        yield step;
-      }
-    };
-
-    while (true) {
-      const subDur = S.rhythm.segDur * 1000 * 3; // 3 Segment-Längen je Phase
-
-      // 1. Sub-Rhythmus: Wurzel
-      yield* runSubRhythm(CHOREO.edging_wurzel, subDur);
-
-      // 2. Einmal bis nach oben (100%) quälend langsam fahren, dann runter zu Wurzel (0%)
-      yield { f: 0.02, dLo: 0.0, dHi: 1.0, hold: 4500, abs: true };
-      yield { f: 0.15, dLo: 0.0, dHi: 0.5, hold: 2000, abs: true };
-
-      // 3. Sub-Rhythmus: Stamm
-      yield* runSubRhythm(CHOREO.edging_stamm, subDur);
-
-      // 4. wieder komplett nach oben fahren bis zur Spitze (100%), dann wieder zu Wurzel (0%)
-      yield { f: 0.02, dLo: 0.0, dHi: 1.0, hold: 4500, abs: true };
-      yield { f: 0.15, dLo: 0.0, dHi: 0.5, hold: 2000, abs: true };
-
-      // 5. Sub-Rhythmus: Top
-      yield* runSubRhythm(CHOREO.edging_top, subDur);
-
-      // 6. Nach Top: 1 Sekunde in der obersten Position stehen bleiben
-      yield { f: 0.02, dLo: 0.95, dHi: 1.0, hold: 1000, abs: true };
-      yield { pause: 1000 };
-
-      // 7. Weiter mit Sub-Rhythmus: Pronebone
-      yield* runSubRhythm(CHOREO.pronebone, subDur);
-    }
-  },
 };
 
 
@@ -1915,7 +1816,7 @@ const Engine = {
         } else if (step.abs) {
           // Absolute Prozentwerte statt Anteil am Slider-Fenster – fuer
           // Momente, die bewusst ueber die eingestellte Zone hinausgehen
-          // (z.B. der Volltreffer bei Edging Top, der bis ganz unten geht).
+          // (z.B. der Volltreffer bei Top, der bis ganz unten geht).
           const speedPct = this.toSpeed(step.f);
           const lo = clamp(step.dLo, 0, 100), hi = clamp(step.dHi, 0, 100);
           Dev.setVelocity(speedPct);
@@ -2112,7 +2013,7 @@ async function playScript(scriptId, { keepUserSettings = null } = {}) {
   if (!ok) { setStatus('Start fehlgeschlagen', 'error'); return; }
 
   Dev.setStroke(S.ctrl.depthMin, S.ctrl.depthMax);
-  // Manche Skripte (z.B. Needed Creampie) wollen bewusst mit einer festen,
+  // Manche Skripte (z.B. Creampie) wollen bewusst mit einer festen,
   // sehr niedrigen Startgeschwindigkeit beginnen, unabhaengig davon, was
   // Max Speed gerade eingestellt ist – sonst gaebe es beim Start einen
   // kurzen Ruck auf die alte Geschwindigkeit, bevor die eigene Choreo im
@@ -2679,33 +2580,29 @@ const Comments = {
 // MODI – jeder Modus hat ein Boolean-Flag, keine Timer-IDs als Zustand
 // ═══════════════════════════════════════════════════════════
 const TIMER_PHASES = [
-  { name:'Edging Stamm', id:'edging_stamm', dur:120 },
+  { name:'Stamm', id:'edging_stamm', dur:120 },
   { name:'Pause',        id:null,           dur:20  },
-  { name:'Edging Top',   id:'edging_top',   dur:90  },
+  { name:'Top',   id:'edging_top',   dur:90  },
   { name:'Pause',        id:null,           dur:20  },
   { name:'Deep Seeding', id:'deep_seeding', dur:60  },
   { name:'Pause',        id:null,           dur:30  },
-  { name:'Milking Hard', id:'milking_hard', dur:60  },
+  { name:'Ich komme!',   id:'ich_komme',    dur:60  },
 ];
 const COUNTDOWN_PHASES = [
   { id:'pronebone',     name:'Pronebone',     w:0.18, from:8,  to:18 },
-  { id:'edging_wurzel', name:'Edging Wurzel', w:0.14, from:15, to:25 },
-  { id:'edging_stamm',  name:'Edging Stamm',  w:0.16, from:20, to:32 },
+  { id:'edging_wurzel', name:'Wurzel', w:0.14, from:15, to:25 },
+  { id:'edging_stamm',  name:'Stamm',  w:0.16, from:20, to:32 },
   { id:'keep_riding',   name:'Keep Riding',   w:0.12, from:22, to:35 },
-  { id:'edging_top',    name:'Edging Top',    w:0.12, from:28, to:42 },
-  { id:'deepthroat',    name:'Deepthroat',    w:0.10, from:35, to:52 },
+  { id:'edging_top',    name:'Top',    w:0.12, from:28, to:42 },
   { id:'deep_seeding',  name:'Deep Seeding',  w:0.09, from:42, to:62 },
   { id:'squat_ride',    name:'Squat Ride',    w:0.05, from:55, to:72 },
-  { id:'milking_hard',  name:'Milking Hard',  w:0.04, from:65, to:85 },
 ];
 const CHALLENGE_PHASES = [
-  { id:'edging_stamm', name:'Edging Stamm', from:28, to:42,  dur:25 },
-  { id:'edging_top',   name:'Edging Top',   from:38, to:55,  dur:20 },
+  { id:'edging_stamm', name:'Stamm', from:28, to:42,  dur:25 },
+  { id:'edging_top',   name:'Top',   from:38, to:55,  dur:20 },
   { id:'keep_riding',  name:'Keep Riding',  from:48, to:65,  dur:18 },
-  { id:'deepthroat',   name:'Deepthroat',   from:58, to:75,  dur:15 },
   { id:'deep_seeding', name:'Deep Seeding', from:68, to:85,  dur:15 },
   { id:'squat_ride',   name:'Squat Ride',   from:75, to:92,  dur:12 },
-  { id:'milking_hard', name:'Milking Hard', from:82, to:100, dur:10 },
   { id:'ich_komme',    name:'Ich komme!',   from:88, to:100, dur:Infinity },
 ];
 
@@ -2787,7 +2684,8 @@ const Modes = {
     S.modes.countdown = true; render(); showTimerUI();
     this.total = this.left = mins * 60;
     this.phaseIdx = 0;
-    this.durs = COUNTDOWN_PHASES.map(p => Math.round(p.w * this.total));
+    const wSum = COUNTDOWN_PHASES.reduce((a, p) => a + p.w, 0);
+    this.durs = COUNTDOWN_PHASES.map(p => Math.round(p.w / wSum * this.total));
     this.durs[this.durs.length - 1] += this.total - this.durs.reduce((a, b) => a + b, 0);
     this.phaseLeft = this.durs[0];
     await this.cdPhase(0);
@@ -2807,7 +2705,7 @@ const Modes = {
       }
       if (this.left <= 0) {
         S.modes.countdown = false; clearInterval(this.tick); this.tick = null; hideTimerUI(); render();
-        await playScript('milking_hard', { keepUserSettings: false });
+        await playScript('ich_komme', { keepUserSettings: false });
         S.ctrl.speed = 90; render(); Dev.setVelocity(90);
         EL.happyEndCard.style.display = 'block';
         EL.happyEndCard.scrollIntoView({ behavior: 'smooth' });
@@ -3190,7 +3088,7 @@ function bind() {
   });
   EL.btnHappyMore.addEventListener('click', async () => {
     EL.happyEndCard.style.display = 'none';
-    await playScript('milking_hard', { keepUserSettings: false });
+    await playScript('ich_komme', { keepUserSettings: false });
     S.ctrl.speed = 95; render(); Dev.setVelocity(95);
     Comments.show('Kein Ende. Niemals. 🔁');
   });
