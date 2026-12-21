@@ -206,6 +206,13 @@
   </div>
 </div>
 
+<!-- Live-Ansicht: Gerät und Positionskurve -->
+<div class="card" id="viewCard">
+  <div class="card-title">▸ Live-Ansicht</div>
+  <canvas id="liveCanvas" style="width:100%;height:240px;display:block;border-radius:8px;background:var(--bg);" aria-label="Aktuelle Position des Geräts"></canvas>
+  <div class="remote-head"><span id="liveState">Steht</span><b id="livePos">0%</b></div>
+</div>
+
 <!-- Fernbedienung: direkte Steuerung ohne Skript -->
 <div class="card" id="remoteCard">
   <div class="card-title">▸ Fernbedienung</div>
@@ -1900,7 +1907,10 @@ const Stream = {
   async send(points, flush) {
     this.index += points.length;
     this.lastSend = Date.now();
-    return api('/hsp/add', 'PUT', { points, flush, tail_point_stream_index: this.index });
+    const r = await api('/hsp/add', 'PUT', { points, flush, tail_point_stream_index: this.index });
+    const ct = r.ok && r.result && r.result.current_time;
+    if (this.active && typeof ct === 'number' && Math.abs(ct - this.head()) < 1500) this.startedAt = Date.now() - ct;
+    return r;
   },
 
   async begin(id) {
@@ -2332,6 +2342,64 @@ const Progress = {
 // Ein vertikaler Doppelregler, der den echten Hub des Geräts
 // abbildet: oben ist oben. Zwei Griffe, kein Knopf.
 // ═══════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════
+// LIVE-ANSICHT – links das Gerät mit Schlitten, rechts die Kurve.
+// Bei HSP-Skripten kommt die Position aus der gesendeten Punktfolge (samt
+// Vorschau), bei HAMP (Fernbedienung) wird sie aus Tempo und Bereich geschätzt.
+// ═══════════════════════════════════════════════════════════
+const LiveView = {
+  last: 0,
+  draw(moving) {
+    const cv = document.getElementById('liveCanvas');
+    if (!cv || !cv.clientWidth) return;
+    const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const c = cv.getContext('2d'), css = getComputedStyle(document.documentElement);
+    const col = n => css.getPropertyValue(n).trim();
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    const top = 16, bot = H - 16, y = p => bot - p / 100 * (bot - top);
+    const pos = clamp(Stroke.pos, 0, 100);
+
+    // Gerät: Führung und Schlitten
+    c.strokeStyle = col('--border'); c.lineWidth = 2;
+    c.beginPath(); c.roundRect(14, 4, 56, H - 8, 28); c.stroke();
+    c.fillStyle = col('--border'); c.fillRect(40, top, 4, bot - top);
+    c.fillStyle = moving ? col('--accent') : col('--muted');
+    c.beginPath(); c.roundRect(20, y(pos) - 11, 44, 22, 8); c.fill();
+
+    // Kurve: links Vergangenheit, Strich = jetzt, rechts Vorschau
+    const x0 = 86, x1 = W - 6, past = 6000, ahead = Stream.active ? 2000 : 0;
+    const nowX = x0 + (x1 - x0) * past / (past + 2000), now = Date.now();
+    const tx = dt => nowX + dt / 2000 * (x1 - nowX);
+    c.strokeStyle = col('--border'); c.lineWidth = 1;
+    for (const p of [0, 50, 100]) { c.beginPath(); c.moveTo(x0, y(p)); c.lineTo(x1, y(p)); c.stroke(); }
+    c.beginPath(); c.moveTo(nowX, top - 6); c.lineTo(nowX, bot + 6); c.stroke();
+    c.lineWidth = 2.5; c.lineJoin = 'round'; c.strokeStyle = col('--accent');
+    c.beginPath(); let pen = false;
+    for (const q of Stroke.trace) {
+      const dt = q.t - now;
+      if (dt < -past || q.p === null) { pen = false; continue; }
+      const px = dt >= 0 ? nowX : x0 + (x1 - x0) * (past + dt) / (past + 2000);
+      pen ? c.lineTo(px, y(q.p)) : c.moveTo(px, y(q.p)); pen = true;
+    }
+    c.stroke();
+    if (moving && ahead) {
+      const h = Stream.head();
+      c.globalAlpha = 0.35; c.beginPath(); c.moveTo(nowX, y(pos));
+      for (let dt = 50; dt <= ahead; dt += 50) c.lineTo(tx(dt), y(Stream.posAt(h + dt)));
+      c.stroke(); c.globalAlpha = 1;
+    }
+    c.fillStyle = moving ? col('--accent') : col('--muted');
+    c.beginPath(); c.arc(nowX, y(pos), 5, 0, Math.PI * 2); c.fill();
+
+    if (now - this.last > 100) {
+      this.last = now;
+      document.getElementById('livePos').textContent = Math.round(pos) + '%';
+      document.getElementById('liveState').textContent = !moving ? 'Steht' : Stream.active ? 'Läuft' : 'Läuft (Position geschätzt)';
+    }
+  },
+};
+
 const Stroke = {
   el: null, dragging: null, anim: null, phase: 0, pos: 50, lastGraph: 0, lastTrace: 0, lastText: 0, trace: [],
 
@@ -2437,8 +2505,12 @@ const Stroke = {
     let last = performance.now();
     const loop = (now) => {
       const dt = Math.min(0.1, (now - last) / 1000); last = now;
-      const moving = S.play.active && Dev.running && !Engine.paused;
-      if (moving && EL.strokeMarker) {
+      const moving = Dev.running && !Engine.paused;
+      if (moving && Stream.active) {
+        this.pos = Stream.posAt(Stream.head());          // aus der gesendeten Punktfolge
+        EL.strokeMarker.style.bottom = this.pos + '%';
+        EL.strokeMarker.style.opacity = '1';
+      } else if (moving && EL.strokeMarker) {
         const lo = S.live.min, hi = S.live.max;
         const span = Math.max(1, (hi - lo) / 100 * 96);
         const mmps = 32 + (S.live.speed / 100) * (350 - 32);
@@ -2457,6 +2529,7 @@ const Stroke = {
         const cut = Date.now() - HIST_MS;
         while (this.trace.length && this.trace[0].t < cut) this.trace.shift();
       }
+      LiveView.draw(moving);
       if (now - this.lastGraph > 66) { this.lastGraph = now; this.drawGraph(); }
       // Tempo-Anzeige lief bisher nur bei Klicks/Slidern mit – jetzt
       // alle ~400ms mit den echten Live-Werten, damit man die
@@ -2670,13 +2743,13 @@ const Remote = {
 // wo sie stehen soll, und nicht da, wo der Umbruch sie hinwirft.
 // ═══════════════════════════════════════════════════════════
 const LAYOUT = {
-  1: [['connCard','remoteCard','scriptsCard','liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard','modesCard','happyEndCard','statsCard']],
-  2: [['connCard','remoteCard','scriptsCard','statsCard','modesCard'],
+  1: [['connCard','viewCard','remoteCard','scriptsCard','liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard','modesCard','happyEndCard','statsCard']],
+  2: [['connCard','viewCard','remoteCard','scriptsCard','statsCard','modesCard'],
       ['liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard','happyEndCard']],
-  3: [['connCard','remoteCard','scriptsCard'],
+  3: [['connCard','viewCard','remoteCard','scriptsCard'],
       ['liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard'],
       ['statsCard','modesCard','happyEndCard']],
-  4: [['connCard','remoteCard'],
+  4: [['connCard','viewCard','remoteCard'],
       ['scriptsCard'],
       ['liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard'],
       ['statsCard','modesCard','happyEndCard']],
