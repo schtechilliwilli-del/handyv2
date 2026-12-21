@@ -578,7 +578,8 @@
 const CFG = {
   PROXY: 'https://handy-proxy.stuerztobias.workers.dev',
   AI_ENDPOINT: '/ai',        // muss im Worker angelegt werden (siehe README)
-  API: 'v2',                 // 'v2' | 'v3'  ← einziger Schalter für den Umstieg
+  // v3 ist Standard; mit ?api=v2 in der Adresse geht es zurück auf die alte Schnittstelle
+  API: new URLSearchParams(location.search).get('api') === 'v2' ? 'v2' : 'v3',
   MAX_CMD_PER_SEC: 3,        // v3-Limit ist 240/min = 4/s. Wir bleiben drunter.
   SLIDER_DEBOUNCE: 120,
   MIN_SPEED_GAP: 5,
@@ -615,6 +616,8 @@ const PROTO = {
   },
 };
 const P = () => PROTO[CFG.API];
+// Der Proxy leitet /v3/... an die neue Schnittstelle weiter, alles andere an v2
+const apiUrl = (ep) => CFG.PROXY + (CFG.API === 'v3' ? '/v3' : '') + ep;
 
 // ── Zustand ────────────────────────────────────────────────
 // Einzige Quelle der Wahrheit. Die Slider sind nur noch Anzeige.
@@ -827,7 +830,7 @@ async function api(endpoint, method = 'GET', body = null) {
 
   let r;
   try {
-    r = await fetch(CFG.PROXY + endpoint, opts);
+    r = await fetch(apiUrl(endpoint), opts);
   } catch (e) {
     Net.failStreak++;
     onDeviceTrouble({ kind: 'network', message: 'Keine Verbindung zum Proxy' });
@@ -1101,11 +1104,11 @@ const Dev = {
     const [ep, body] = P().stop();
     try {
       const blob = new Blob([JSON.stringify({ ...body, _key: S.conn.key })], { type: 'application/json' });
-      navigator.sendBeacon(CFG.PROXY + ep + '?key=' + encodeURIComponent(S.conn.key), blob);
+      navigator.sendBeacon(apiUrl(ep) + '?key=' + encodeURIComponent(S.conn.key), blob);
     } catch (e) {}
     // Fallback – keepalive überlebt das Entladen der Seite
     try {
-      fetch(CFG.PROXY + ep, {
+      fetch(apiUrl(ep), {
         method: 'PUT', keepalive: true,
         headers: { 'X-Connection-Key': S.conn.key, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -2987,7 +2990,7 @@ async function connect() {
   const fwStatus = info.fwStatus !== undefined ? info.fwStatus : info.fw_status;
   S.conn.connected = true;
   Store.set('hcKey', key);
-  setStatus('Verbunden ✓ · FW ' + fw, 'connected');
+  setStatus('Verbunden ✓ · FW ' + fw + ' · API ' + CFG.API, 'connected');
   if (fwStatus === 2) toast('Firmware-Update erforderlich – handyfeeling.com');
   enableAll(true);
   startHealth();
