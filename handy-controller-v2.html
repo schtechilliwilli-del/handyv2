@@ -177,6 +177,12 @@
   .remote-dual input[type="range"]::-moz-range-track { background: none; }
   .remote-speed::-webkit-slider-thumb { width: 28px !important; height: 28px !important; }
   #partnerCard [hidden] { display:none !important; }
+  .v-pads { display:flex; gap:28px; justify-content:center; margin:6px 0 16px; }
+  .v-col { flex:1; max-width:150px; display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .v-col b { font-size:20px; white-space:nowrap; }
+  .v-pad { position:relative; width:100%; height:min(52vh,420px); min-height:260px; border:1px solid var(--accent); border-radius:18px; touch-action:none; user-select:none; -webkit-user-select:none; cursor:pointer; margin-top:4px; }
+  .v-fill { position:absolute; left:0; right:0; background:var(--accent); opacity:.28; border-radius:14px; pointer-events:none; }
+  .v-knob { position:absolute; left:6px; right:6px; height:44px; margin-bottom:-22px; border-radius:12px; background:var(--accent); color:#fff; font-size:12px; display:flex; align-items:center; justify-content:center; pointer-events:none; }
   .p-range { width:100%; accent-color:var(--accent); margin-bottom:12px; }
   .p-big { height:44px; }
   .p-row { display:flex; gap:8px; margin:8px 0 12px; }
@@ -230,12 +236,25 @@
   <div class="status-text" id="partnerInfo"></div>
   <div id="partnerShared" hidden>
     <div class="p-status" id="hisStatus">Noch nicht verbunden</div>
-    <div class="remote-head"><span>Intensität</span><b id="herLevelVal">0%</b></div>
-    <input type="range" class="p-range p-big" id="herLevel" min="0" max="100" step="1" value="0" aria-label="Intensität">
-    <div class="remote-head"><span>Position oben</span><b id="herHiVal">100%</b></div>
-    <input type="range" class="p-range p-big" id="herHi" min="0" max="100" step="1" value="100" aria-label="Position oben">
-    <div class="remote-head"><span>Position unten</span><b id="herLoVal">0%</b></div>
-    <input type="range" class="p-range p-big" id="herLo" min="0" max="100" step="1" value="0" aria-label="Position unten">
+    <div class="v-pads">
+      <div class="v-col">
+        <span>Bereich</span>
+        <b><span id="herLoVal">0%</span> bis <span id="herHiVal">100%</span></b>
+        <div class="v-pad" id="padRange" aria-label="Bereich oben und unten">
+          <div class="v-fill" id="rangeFill"></div><div class="v-knob" id="knobHi">oben</div><div class="v-knob" id="knobLo">unten</div>
+        </div>
+      </div>
+      <div class="v-col">
+        <span>Intensität</span>
+        <b id="herLevelVal">0%</b>
+        <div class="v-pad" id="padLevel" aria-label="Intensität">
+          <div class="v-fill" id="levelFill"></div><div class="v-knob" id="knobLevel"></div>
+        </div>
+      </div>
+    </div>
+    <input type="range" id="herLevel" min="0" max="100" step="1" value="0" hidden>
+    <input type="range" id="herHi" min="0" max="100" step="1" value="100" hidden>
+    <input type="range" id="herLo" min="0" max="100" step="1" value="0" hidden>
     <div class="p-row">
       <button class="btn-big" id="herClimax">💦 Ich komme!</button>
       <button class="btn-big stop" id="herStop">⏹ Stopp</button>
@@ -2734,7 +2753,7 @@ const Partner = {
     ls.set('hcHostOn', '1');
     const peer = this.peer = new Relay(id);
     this.cap = +(ls.get('hcCap2') || 100); this.$('partnerCap').value = this.cap; this.$('partnerCapVal').textContent = this.cap + '%';
-    this.$('partnerHost').hidden = false; this.$('partnerShared').hidden = false; this.$('partnerStart').hidden = true;
+    this.$('partnerHost').hidden = false; this.$('partnerShared').hidden = false; this.$('partnerStart').hidden = true; this.draw();
     peer.on('open', () => this.info('Bereit. Sie verbindet sich von selbst, sobald sie die Seite öffnet.'));
     peer.on('disconnected', () => setTimeout(() => { if (this.peer === peer && !peer.destroyed) peer.reconnect(); }, 3000));
     peer.on('error', e => {
@@ -2783,11 +2802,11 @@ const Partner = {
     document.querySelectorAll('[data-pscript]').forEach(b => b.classList.toggle('active', b.dataset.pscript === d.scriptId && d.running));
     document.querySelectorAll('[data-pmode]').forEach(b => b.classList.toggle('active', b.dataset.pmode === d.mode));
     if (document.activeElement !== this.$('herSeg')) { this.$('herSeg').value = d.seg; this.$('herSegVal').textContent = d.seg + 's'; }
-    if (Date.now() - this.touched > 700 && d.lo !== undefined) this.showRange(d.lo, d.hi);
+    if (!this.held && Date.now() - this.touched > 700 && d.lo !== undefined) this.showRange(d.lo, d.hi);
     // Regler der anderen Person übernehmen, außer man schiebt gerade selbst
     const v = d.level === null ? 0 : d.level;
-    if (Date.now() - this.touched > 700 && v !== +this.$('herLevel').value) {
-      this.$('herLevel').value = v; this.$('herLevelVal').textContent = v + '%';
+    if (!this.held && Date.now() - this.touched > 700 && v !== +this.$('herLevel').value) {
+      this.$('herLevel').value = v; this.$('herLevelVal').textContent = v + '%'; this.draw();
       if (GUEST_ID) Toy.set(v);
     }
   },
@@ -2882,9 +2901,40 @@ const Partner = {
     this.paint(d);
   },
   touched: 0,
+  draw() {
+    const lv = +this.$('herLevel').value, lo = +this.$('herLo').value, hi = +this.$('herHi').value;
+    const at = v => 'calc(22px + (100% - 44px) * ' + (v / 100) + ')';   // Griffe bleiben im Feld
+    this.$('knobLevel').style.bottom = at(lv); this.$('levelFill').style.cssText = 'bottom:0;height:' + at(lv);
+    this.$('knobLo').style.bottom = at(lo); this.$('knobHi').style.bottom = at(hi);
+    // liegen die Griffe dicht beieinander, weichen sie nach außen aus
+    const h = this.$('padRange').clientHeight, gap = (h - 44) * (hi - lo) / 100, push = h ? Math.max(0, 46 - gap) / 2 : 0;
+    this.$('knobLo').style.transform = 'translateY(' + push + 'px)'; this.$('knobHi').style.transform = 'translateY(-' + push + 'px)';
+    this.$('rangeFill').style.cssText = 'bottom:' + at(lo) + ';height:calc((100% - 44px) * ' + ((hi - lo) / 100) + ')';
+  },
+  // Senkrechte Regler: beide lassen sich gleichzeitig mit je einem Daumen bedienen
+  pad(el, isRange) {
+    let which = null, id = null;
+    const value = e => { const r = el.getBoundingClientRect(); return Math.round(Math.max(0, Math.min(100, (r.bottom - 22 - e.clientY) / (r.height - 44) * 100))); };
+    const set = (e, done) => {
+      const v = value(e);
+      if (!isRange) return this.slider(v, done);
+      this.$(which === 'hi' ? 'herHi' : 'herLo').value = v; this.range(which, done);
+    };
+    el.addEventListener('pointerdown', e => {
+      if (id !== null) return;
+      id = e.pointerId; this.held = (this.held || 0) + 1; e.preventDefault();
+      try { el.setPointerCapture(id); } catch (err) {}
+      if (isRange) { const v = value(e); which = Math.abs(v - this.$('herHi').value) <= Math.abs(v - this.$('herLo').value) ? 'hi' : 'lo'; }
+      set(e);
+    });
+    el.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
+    const up = e => { if (e.pointerId !== id) return; id = null; this.held--; if (e.type === 'pointerup') set(e, true); else if (isRange) this.range(which, true); else this.slider(+this.$('herLevel').value, true); };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  },
   showRange(lo, hi) {
     this.$('herLo').value = lo; this.$('herLoVal').textContent = lo + '%';
     this.$('herHi').value = hi; this.$('herHiVal').textContent = hi + '%';
+    this.draw();
   },
   // Der gerade bewegte Regler schiebt den anderen mit, damit etwas Hub bleibt
   range(which, done) {
@@ -2909,7 +2959,7 @@ const Partner = {
   },
   slider(v, done) {
     this.touched = Date.now();
-    this.$('herLevel').value = v; this.$('herLevelVal').textContent = v + '%';
+    this.$('herLevel').value = v; this.$('herLevelVal').textContent = v + '%'; this.draw();
     if (GUEST_ID) {
       Toy.set(v); clearTimeout(this.levelTimer);
       const go = () => { this.levelAt = Date.now(); this.send({ type: 'level', value: v, done }); };
@@ -2938,14 +2988,11 @@ const Partner = {
     document.addEventListener('visibilitychange', () => this.log(document.hidden ? 'Deine Seite ist im Hintergrund' : 'Deine Seite ist wieder sichtbar'));
     $('partnerEnd').onclick = () => this.end();
     $('partnerCap').oninput = e => { this.cap = +e.target.value; $('partnerCapVal').textContent = this.cap + '%'; ls.set('hcCap2', this.cap); this.applyLevel(); };
-    $('herLevel').oninput = e => this.slider(+e.target.value);
-    $('herLevel').onchange = e => this.slider(+e.target.value, true);
+    this.pad($('padLevel'), false); this.pad($('padRange'), true); this.draw();
     $('herForget').onclick = () => this.forget();
     $('toyBle').onclick = () => Ble.connect();
     $('toyTest').onclick = () => Ble.test();
     $('toyLogCopy').onclick = () => Ble.copyLog();
-    $('herLo').oninput = () => this.range('lo'); $('herLo').onchange = () => this.range('lo', true);
-    $('herHi').oninput = () => this.range('hi'); $('herHi').onchange = () => this.range('hi', true);
     $('herStop').onclick = () => this.act('stop');
     $('herClimax').onclick = () => this.act('climax');
     $('toyConnect').onclick = () => { ls.set('hcToy', '1'); Toy.connect(); };
