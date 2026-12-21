@@ -179,6 +179,17 @@
   .remote-dual input[type="range"]::-moz-range-thumb { pointer-events: auto; width: 28px; height: 28px; }
   .remote-dual input[type="range"]::-moz-range-track { background: none; }
   .remote-speed::-webkit-slider-thumb { width: 28px !important; height: 28px !important; }
+  #partnerCard [hidden] { display:none !important; }
+  .p-range { width:100%; accent-color:var(--accent); margin-bottom:12px; }
+  .p-big { height:44px; }
+  .p-row { display:flex; gap:8px; margin:8px 0 12px; }
+  .p-row > * { flex:1; }
+  .p-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .p-btn { background:var(--bg); border:1px solid var(--border); border-radius:10px; color:var(--text); padding:10px 6px; cursor:pointer; font:inherit; font-size:0.85rem; }
+  .p-btn.active { border-color:var(--accent); color:var(--accent); }
+  .p-status { font-size:1.05rem; margin-bottom:12px; color:var(--accent); }
+  body.guest .col > :not(#partnerCard):not(#viewCard), body.guest .card:not(#partnerCard):not(#viewCard) { display:none !important; }
+  body.guest #btnSimple { display:none; }
 </style>
 </head>
 <body>
@@ -211,6 +222,44 @@
   <div class="card-title">▸ Live-Ansicht</div>
   <canvas id="liveCanvas" style="width:100%;height:240px;display:block;border-radius:8px;background:var(--bg);" aria-label="Aktuelle Position des Geräts"></canvas>
   <div class="remote-head"><span id="liveState">Steht</span><b id="livePos">0%</b></div>
+</div>
+
+<!-- Partnermodus -->
+<div class="card" id="partnerCard">
+  <div class="card-title">▸ Partnermodus</div>
+  <button class="btn-big" id="partnerStart">💞 Partnermodus starten</button>
+  <div class="status-text" id="partnerInfo"></div>
+  <div id="partnerHost" hidden>
+    <div class="connection-row">
+      <input type="text" id="partnerLink" readonly aria-label="Einladungslink">
+      <button class="btn-connect" id="partnerCopy">Teilen</button>
+    </div>
+    <div class="remote-head"><span>Deine Obergrenze Tempo</span><b id="partnerCapVal">50%</b></div>
+    <input type="range" class="p-range" id="partnerCap" min="10" max="100" step="1" aria-label="Höchstes Tempo für den Partnerregler">
+    <div class="remote-head"><span>Ihr Regler</span><b id="partnerLevelVal">–</b></div>
+    <button class="btn-big stop" id="partnerEnd">Partnermodus beenden</button>
+  </div>
+  <div id="partnerGuest" hidden>
+    <div class="p-status" id="hisStatus">Warte auf seinen Status…</div>
+    <div class="remote-head"><span>Intensität</span><b id="herLevelVal">0%</b></div>
+    <input type="range" class="p-range p-big" id="herLevel" min="0" max="100" step="1" value="0" aria-label="Intensität">
+    <div class="p-row">
+      <button class="btn-big" id="herClimax">💥 Ich komme!</button>
+      <button class="btn-big stop" id="herStop">⏹ Stopp</button>
+    </div>
+    <div class="remote-head"><span>Sein Skript</span></div>
+    <div class="p-grid" id="herScripts"></div>
+    <div class="p-row">
+      <button class="p-btn" data-pmode="standard">Standard</button>
+      <button class="p-btn" data-pmode="random">Zufall</button>
+      <button class="p-btn" data-pmode="ultra">Ultra</button>
+    </div>
+    <div class="remote-head"><span>Rhythmus-Dauer</span><b id="herSegVal">2.5s</b></div>
+    <input type="range" class="p-range" id="herSeg" min="1" max="20" step="0.5" value="2.5" aria-label="Rhythmus-Dauer">
+    <div class="remote-head"><span>Dein Toy</span></div>
+    <button class="btn-connect" id="toyConnect">Toy verbinden</button>
+    <div class="status-text" id="toyStatus">Zuerst in Intiface Central den Server starten.</div>
+  </div>
 </div>
 
 <!-- Fernbedienung: direkte Steuerung ohne Skript -->
@@ -1865,7 +1914,7 @@ const Stream = {
 
   wants(id) { return CFG.API === 'v3' && PATTERNS[id] && !(S.customRhythms[id] || []).length; },
   settings() {
-    return [S.ctrl.depthMin, S.ctrl.depthMax, S.ctrl.speedMin, S.ctrl.speed, S.ctrl.mode, S.auto.level, S.rhythm.segDur].join('|');
+    return [S.ctrl.depthMin, S.ctrl.depthMax, S.ctrl.speedMin, S.ctrl.speed, S.ctrl.mode, S.auto.level, S.rhythm.segDur, Partner.level, Partner.cap].join('|');
   },
   head() { return Date.now() - this.startedAt; },
 
@@ -1979,6 +2028,7 @@ const Engine = {
 
   // erlaubtes Speed-Fenster: Nutzer-Slider ∩ Auto-Level
   window() {
+    if (Partner.hosting && Partner.level !== null) { const v = Partner.speed(); return [v * 0.6, v]; }
     let lo = S.ctrl.speedMin, hi = S.ctrl.speed;
     const lvl = S.auto.level && AUTO_LEVELS[S.auto.level];
     if (lvl) { lo = Math.max(lo, lvl.speedMin); hi = Math.min(hi, lvl.speedMax); }
@@ -2238,6 +2288,7 @@ let playToken = 0;
 async function playScript(scriptId, { keepUserSettings = null } = {}) {
   const s = byId(scriptId);
   if (!s || !S.conn.connected) return;
+  Partner.onHostStart();
 
   if (Remote.active) { Remote.active = false; Remote.token++; }
   Engine.stop();
@@ -2300,6 +2351,7 @@ async function stopDevice() {
 
 // Alles abräumen.
 async function stopAll(showMsg = true) {
+  if (showMsg) Partner.onHostStop();
   playToken++;
   Remote.active = false; Remote.token++;
   S.play.active = false;
@@ -2395,8 +2447,193 @@ const LiveView = {
     if (now - this.last > 100) {
       this.last = now;
       document.getElementById('livePos').textContent = Math.round(pos) + '%';
-      document.getElementById('liveState').textContent = !moving ? 'Steht' : Stream.active ? 'Läuft' : 'Läuft (Position geschätzt)';
+      document.getElementById('liveState').textContent = !moving ? 'Steht' : Stream.active || Partner.state ? 'Läuft' : 'Läuft (Position geschätzt)';
     }
+  },
+};
+
+// ═══════════════════════════════════════════════════════════
+// PARTNERMODUS – dieselbe Seite in zwei Rollen. Direkte Browser-zu-Browser-
+// Verbindung (WebRTC über PeerJS). Der Connection Key bleibt beim Gastgeber:
+// die Partnerin schickt nur Wünsche, ausgeführt werden sie hier.
+// ═══════════════════════════════════════════════════════════
+const GUEST_ID = new URLSearchParams(location.search).get('p');
+
+const Toy = {   // ihr Bluetooth-Toy über Intiface Central (Buttplug-Protokoll v3)
+  ws: null, devices: new Map(), id: 1, ping: null, level: 0, last: 0, timer: null,
+  send(type, body = {}) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify([{ [type]: { Id: ++this.id, ...body } }])); },
+  status(t) { const el = document.getElementById('toyStatus'); if (el) el.textContent = t; },
+  connect() {
+    if (this.ws) this.ws.close();
+    this.devices.clear(); this.status('Suche Intiface Central…');
+    const ws = this.ws = new WebSocket(window.TOY_URL || 'ws://127.0.0.1:12345');
+    ws.onopen = () => this.send('RequestServerInfo', { ClientName: 'Handy Partnermodus', MessageVersion: 3 });
+    ws.onmessage = e => {
+      for (const msg of JSON.parse(e.data)) {
+        if (msg.ServerInfo) {
+          if (msg.ServerInfo.MaxPingTime) this.ping = setInterval(() => this.send('Ping'), msg.ServerInfo.MaxPingTime / 2);
+          this.send('RequestDeviceList'); this.send('StartScanning');
+        }
+        if (msg.DeviceList) msg.DeviceList.Devices.forEach(d => this.add(d));
+        if (msg.DeviceAdded) this.add(msg.DeviceAdded);
+        if (msg.DeviceRemoved) { this.devices.delete(msg.DeviceRemoved.DeviceIndex); this.show(); }
+      }
+    };
+    ws.onclose = () => { if (this.ws !== ws) return; clearInterval(this.ping); this.devices.clear(); this.status('Keine Verbindung zu Intiface Central. Läuft dort der Server?'); };
+    this.show();
+  },
+  add(d) { this.devices.set(d.DeviceIndex, d); this.show(); this.set(this.level, true); },
+  show() {
+    const names = [...this.devices.values()].map(d => d.DeviceName);
+    this.status(names.length ? 'Toy verbunden: ' + names.join(', ') : 'Intiface gesucht, noch kein Toy gefunden…');
+  },
+  set(level, force) {
+    this.level = clamp(level, 0, 100);
+    clearTimeout(this.timer);
+    const wait = 100 - (Date.now() - this.last);
+    if (wait > 0 && !force) { this.timer = setTimeout(() => this.set(this.level), wait); return; }
+    this.last = Date.now();
+    for (const [index, d] of this.devices) {
+      const feats = (d.DeviceMessages && d.DeviceMessages.ScalarCmd) || [];
+      const Scalars = feats.map((f, i) => ({ Index: i, Scalar: this.level / 100, ActuatorType: f.ActuatorType }))
+        .filter(x => ['Vibrate', 'Oscillate', 'Constrict'].includes(x.ActuatorType));
+      if (Scalars.length) this.send('ScalarCmd', { DeviceIndex: index, Scalars });
+    }
+  },
+};
+
+const Partner = {
+  peer: null, conn: null, level: null, cap: 50, locked: false, byPartner: false, tick: null,
+  state: null, pos: 0,   // nur Gast
+
+  get hosting() { return !GUEST_ID && !!this.peer; },
+  speed() { return Math.round(10 + this.level / 100 * (this.cap - 10)); },
+  $(id) { return document.getElementById(id); },
+
+  load() {
+    if (window.Peer) return Promise.resolve();
+    return new Promise((ok, fail) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+      s.onload = ok; s.onerror = fail; document.head.appendChild(s);
+    });
+  },
+  info(t) { this.$('partnerInfo').textContent = t; },
+  send(o) { if (this.conn && this.conn.open) this.conn.send(o); },
+
+  // ── Gastgeber ──
+  async host() {
+    this.info('Starte…');
+    try { await this.load(); } catch (e) { this.info('Verbindungsdienst nicht erreichbar.'); return; }
+    const id = 'hc-' + [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
+    this.peer = new Peer(id, window.PEER_OPTS);
+    this.cap = S.ctrl.speed; this.$('partnerCap').value = this.cap; this.$('partnerCapVal').textContent = this.cap + '%';
+    this.peer.on('open', () => {
+      this.$('partnerLink').value = location.origin + location.pathname + '?p=' + id;
+      this.$('partnerHost').hidden = false; this.$('partnerStart').hidden = true;
+      this.info('Schick ihr den Link. Er gilt, solange diese Seite offen ist.');
+    });
+    this.peer.on('error', e => this.info('Verbindungsfehler: ' + e.type));
+    this.peer.on('connection', c => {
+      if (this.conn && this.conn.open) { c.on('open', () => c.close()); return; }   // nur eine Partnerin
+      this.conn = c;
+      c.on('open', () => { this.info('Sie ist verbunden 💞'); toast('Partnerin verbunden'); });
+      c.on('data', d => this.command(d));
+      c.on('close', () => { if (this.conn === c) { this.conn = null; this.level = null; this.info('Sie hat die Verbindung getrennt.'); } });
+    });
+    this.tick = setInterval(() => this.broadcast(), 100);
+  },
+  end() {
+    this.send({ type: 'bye' });
+    clearInterval(this.tick);
+    const peer = this.peer; this.peer = null; this.conn = null; this.level = null;
+    setTimeout(() => peer && peer.destroy(), 200);
+    this.$('partnerHost').hidden = true; this.$('partnerStart').hidden = false; this.info('Beendet.');
+  },
+  broadcast() {
+    this.send({ type: 'state', connected: !!S.conn.connected, running: Dev.running && !Engine.paused,
+      script: Remote.active ? 'Fernbedienung' : S.play.ohGott ? 'Oh Gott' : S.play.scriptId ? byId(S.play.scriptId).name : null,
+      scriptId: S.play.scriptId, pos: Math.round(Stroke.pos), level: this.level, locked: this.locked,
+      mode: S.ctrl.mode || 'standard', seg: S.rhythm.segDur });
+    this.$('partnerLevelVal').textContent = this.level === null ? '–' : this.level + '% (Tempo ' + this.speed() + '%)';
+  },
+  applyLevel() {
+    if (this.level === null) return;
+    if (Remote.active) { Remote.speed = this.speed(); Remote.draw(); Remote.sendSpeed(); }
+  },
+  async stopByPartner() {
+    this.byPartner = true; const p = stopAll(); this.byPartner = false; await p;
+  },
+  // Gastgeber hat selbst gestoppt: sie kann nicht von allein neu starten
+  onHostStop() { if (!this.byPartner && this.hosting) this.locked = true; },
+  onHostStart() { if (!this.byPartner) this.locked = false; },
+  async start(id) {
+    if (this.locked) { this.send({ type: 'note', text: 'Er hat gestoppt. Er muss erst selbst wieder starten.' }); return; }
+    if (!S.conn.connected) { this.send({ type: 'note', text: 'Sein Gerät ist noch nicht verbunden.' }); return; }
+    this.byPartner = true; const p = playScript(id); this.byPartner = false; await p;
+  },
+  command(d) {
+    if (!d || typeof d !== 'object') return;
+    const n = Number(d.value);
+    if (d.type === 'level' && Number.isFinite(n)) { this.level = clamp(Math.round(n), 0, 100); this.applyLevel(); }
+    else if (d.type === 'stop') { toast('Sie hat gestoppt'); this.stopByPartner(); }
+    else if (d.type === 'script' && byId(d.value)) { toast('Sie wählt: ' + byId(d.value).name); this.start(d.value); }
+    else if (d.type === 'mode' && ['standard', 'random', 'ultra'].includes(d.value)) { S.ctrl.mode = d.value; render(); }
+    else if (d.type === 'seg' && Number.isFinite(n)) { S.rhythm.segDur = clamp(n, 1, 20); render(); }
+    else if (d.type === 'climax') { toast('💥 Sie kommt!', 6000); Comments.show('💥 Sie kommt!'); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); this.start('ich_komme'); }
+  },
+
+  // ── Gast ──
+  async join() {
+    document.body.classList.add('guest');
+    ['partnerCard', 'viewCard'].forEach(id => this.$(id).classList.remove('folded'));
+    this.$('partnerStart').hidden = true; this.$('partnerGuest').hidden = false;
+    this.info('Verbinde…');
+    try { await this.load(); } catch (e) { this.info('Verbindungsdienst nicht erreichbar.'); return; }
+    this.peer = new Peer(window.PEER_OPTS);
+    this.peer.on('error', e => this.info(e.type === 'peer-unavailable' ? 'Er ist nicht erreichbar. Lass dir den aktuellen Link schicken.' : 'Verbindungsfehler: ' + e.type));
+    this.peer.on('open', () => {
+      const c = this.conn = this.peer.connect(GUEST_ID, { reliable: true });
+      c.on('open', () => this.info('Verbunden mit ihm 💞'));
+      c.on('data', d => this.receive(d));
+      c.on('close', () => { this.state = null; Toy.set(0, true); this.info('Verbindung beendet.'); });
+    });
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
+  },
+  receive(d) {
+    if (!d) return;
+    if (d.type === 'note') { toast(d.text); return; }
+    if (d.type === 'bye') { Toy.set(0, true); return; }
+    if (d.type !== 'state') return;
+    const was = this.state; this.state = d; this.pos = d.pos;
+    this.$('hisStatus').textContent = !d.connected ? 'Sein Gerät ist nicht verbunden' : d.running ? 'Läuft: ' + (d.script || '') : d.locked ? 'Er hat gestoppt' : 'Steht';
+    // Stoppt er, stoppt auch ihr Toy
+    if (was && was.running && d.locked && !d.running) { this.$('herLevel').value = 0; this.$('herLevelVal').textContent = '0%'; Toy.set(0, true); }
+    document.querySelectorAll('[data-pscript]').forEach(b => b.classList.toggle('active', b.dataset.pscript === d.scriptId && d.running));
+    document.querySelectorAll('[data-pmode]').forEach(b => b.classList.toggle('active', b.dataset.pmode === d.mode));
+    if (document.activeElement !== this.$('herSeg')) { this.$('herSeg').value = d.seg; this.$('herSegVal').textContent = d.seg + 's'; }
+  },
+  slider(v) { this.$('herLevel').value = v; this.$('herLevelVal').textContent = v + '%'; Toy.set(v); this.send({ type: 'level', value: v }); },
+
+  init() {
+    const $ = id => this.$(id);
+    $('partnerStart').onclick = () => this.host();
+    $('partnerEnd').onclick = () => this.end();
+    $('partnerCopy').onclick = async () => {
+      const url = $('partnerLink').value;
+      try { if (navigator.share) await navigator.share({ url }); else { await navigator.clipboard.writeText(url); toast('Link kopiert'); } } catch (e) {}
+    };
+    $('partnerCap').oninput = e => { this.cap = +e.target.value; $('partnerCapVal').textContent = this.cap + '%'; this.applyLevel(); };
+    $('herLevel').oninput = e => this.slider(+e.target.value);
+    $('herStop').onclick = () => { this.slider(0); this.send({ type: 'stop' }); };
+    $('herClimax').onclick = () => { this.slider(100); this.send({ type: 'climax' }); };
+    $('toyConnect').onclick = () => Toy.connect();
+    $('herSeg').oninput = e => { $('herSegVal').textContent = e.target.value + 's'; this.send({ type: 'seg', value: +e.target.value }); };
+    $('herScripts').innerHTML = SCRIPTS.map(s => `<button class="p-btn" data-pscript="${s.id}">${s.icon} ${s.name}</button>`).join('');
+    document.querySelectorAll('[data-pscript]').forEach(b => b.onclick = () => this.send({ type: 'script', value: b.dataset.pscript }));
+    document.querySelectorAll('[data-pmode]').forEach(b => b.onclick = () => this.send({ type: 'mode', value: b.dataset.pmode }));
+    window.addEventListener('pagehide', () => { if (GUEST_ID) Toy.set(0, true); });
+    if (GUEST_ID) this.join();
   },
 };
 
@@ -2505,8 +2742,11 @@ const Stroke = {
     let last = performance.now();
     const loop = (now) => {
       const dt = Math.min(0.1, (now - last) / 1000); last = now;
-      const moving = Dev.running && !Engine.paused;
-      if (moving && Stream.active) {
+      const guestMoving = !!(Partner.state && Partner.state.running);
+      const moving = guestMoving || (Dev.running && !Engine.paused);
+      if (guestMoving) {
+        this.pos += (Partner.pos - this.pos) * Math.min(1, dt * 18);
+      } else if (moving && Stream.active) {
         this.pos = Stream.posAt(Stream.head());          // aus der gesendeten Punktfolge
         EL.strokeMarker.style.bottom = this.pos + '%';
         EL.strokeMarker.style.opacity = '1';
@@ -2720,6 +2960,7 @@ const Remote = {
     if (!S.conn.connected) { toast('Erst verbinden.'); return; }
     if (this.active) return;
     await stopAll(false);
+    Partner.onHostStart();
     const token = ++this.token;
     this.active = true;
     EL.activeScript.textContent = 'Fernbedienung';
@@ -2734,7 +2975,7 @@ const Remote = {
     acquireWakeLock();
   },
 
-  off() { this.active = false; this.token++; render(); },
+  off() { this.active = false; this.token++; Partner.onHostStop(); render(); },
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -2743,13 +2984,13 @@ const Remote = {
 // wo sie stehen soll, und nicht da, wo der Umbruch sie hinwirft.
 // ═══════════════════════════════════════════════════════════
 const LAYOUT = {
-  1: [['connCard','viewCard','remoteCard','scriptsCard','liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard','modesCard','happyEndCard','statsCard']],
-  2: [['connCard','viewCard','remoteCard','scriptsCard','statsCard','modesCard'],
+  1: [['connCard','viewCard','partnerCard','remoteCard','scriptsCard','liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard','modesCard','happyEndCard','statsCard']],
+  2: [['connCard','viewCard','partnerCard','remoteCard','scriptsCard','statsCard','modesCard'],
       ['liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard','happyEndCard']],
-  3: [['connCard','viewCard','remoteCard','scriptsCard'],
+  3: [['connCard','viewCard','partnerCard','remoteCard','scriptsCard'],
       ['liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard'],
       ['statsCard','modesCard','happyEndCard']],
-  4: [['connCard','viewCard','remoteCard'],
+  4: [['connCard','viewCard','partnerCard','remoteCard'],
       ['scriptsCard'],
       ['liveCard','pauseCard','edgingTopCard','deepSeedingCard','squatRideCard','ohGottCard'],
       ['statsCard','modesCard','happyEndCard']],
@@ -3638,6 +3879,7 @@ const RhythmBuilder = {
   Stroke.init();
   Stroke.draw();
   Stroke.startAnim();
+  Partner.init();
   applyMode();
 })();
 
