@@ -250,6 +250,7 @@
     <div class="remote-head"><span>Höchstes Tempo (dein Gerät)</span><b id="partnerCapVal">50%</b></div>
     <input type="range" class="p-range" id="partnerCap" min="10" max="100" step="1" aria-label="Höchstes Tempo für den gemeinsamen Regler">
     <div class="p-row"><button class="p-btn" id="partnerEnd">Partnermodus aus</button></div>
+    <pre id="partnerLog" style="font:11px/1.5 monospace;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;padding:10px;border:1px solid currentColor;border-radius:8px;user-select:text;">Protokoll</pre>
   </div>
   <div id="partnerGuest" hidden>
     <div class="remote-head"><span>Dein Toy</span></div>
@@ -901,6 +902,7 @@ async function api(endpoint, method = 'GET', body = null) {
 
   const { result, error } = P().unwrap(json);
   if (error) {
+    Partner.log('Gerät meldet Fehler bei ' + endpoint + ': ' + (error.message || error.code));
     // v3: 1001 = Gerät nicht verbunden, 1002 = Gerät antwortet nicht
     const kind = error.code === 1001 ? 'offline' : error.code === 1002 ? 'timeout' : 'device';
     Net.failStreak++;
@@ -1069,6 +1071,7 @@ const Dev = {
   },
 
   async _doStart(initial) {
+    if (this._stopping) await this._stopping;
     Q.clear();
     // Im Gerät gespeicherter Hubbereich (v3) staucht alle Bewegungen: auf vollen Weg stellen,
     // die Regler der Seite bestimmen den Bereich.
@@ -1135,7 +1138,8 @@ const Dev = {
     const streaming = Stream.active;
     Stream.halt();
     const [ep, body] = streaming ? ['/hsp/stop', {}] : P().stop();
-    await api(ep, 'PUT', body);
+    const p = this._stopping = api(ep, 'PUT', body);
+    await p;
   },
 
   // Für pagehide: muss synchron raus, sonst läuft das Gerät weiter.
@@ -1964,9 +1968,12 @@ const Stream = {
         this.sent = [{ t: now, x: Math.round(this.posAt(now)) }, ...fresh];
         S.live.min = S.ctrl.depthMin; S.live.max = S.ctrl.depthMax; recordLive();
         await this.send(fresh, true);
-      } else if (last - now < 3000) {
+      } else if (now > last + 200) {
+        Partner.log('Vorrat am Gerät leer (Seite war gebremst), starte neu');
+        await this.begin(this.script); return;
+      } else if (last - now < 8000) {
         const tail = this.sent[this.sent.length - 1];
-        const more = this.build(tail.t, tail.x, now + 6000);
+        const more = this.build(tail.t, tail.x, now + 14000);
         this.sent = this.sent.filter(p => p.t > now - 8000).concat(more);
         recordLive();
         if (more.length) await this.send(more, false);
@@ -2687,6 +2694,14 @@ const Partner = {
   state: null, pos: 0,   // nur Gast
 
   get hosting() { return !GUEST_ID && !!this.peer; },
+  lines: [],
+  log(t) {
+    if (GUEST_ID) return;
+    this.lines.push(new Date().toLocaleTimeString('de-DE') + '  ' + t);
+    if (this.lines.length > 80) this.lines.shift();
+    const el = document.getElementById('partnerLog');
+    if (el) { el.textContent = this.lines.join('\n'); el.scrollTop = el.scrollHeight; }
+  },
   speed() { return Math.max(1, Math.round(this.level * this.cap / 100)); },   // prozentual zu ihrer Stufe
   $(id) { return document.getElementById(id); },
 
@@ -2723,10 +2738,10 @@ const Partner = {
     peer.on('connection', c => {
       c.on('open', () => {
         if (this.conn && this.conn !== c) this.conn.close();      // neu geladen: die neue Verbindung zählt
-        this.conn = c; this.info('Sie ist verbunden 💞'); this.notify('💞 Sie ist da');
+        this.conn = c; this.log('Sie ist verbunden'); this.info('Sie ist verbunden 💞'); this.notify('💞 Sie ist da');
       });
       c.on('data', d => { if (this.conn === c) this.command(d); });
-      c.on('close', () => { if (this.conn === c) { this.autoStop(); this.conn = null; this.level = null; this.info('Sie ist gerade nicht verbunden.'); } });
+      c.on('close', () => { if (this.conn === c) { this.log('Verbindung zu ihr weg (12 s nichts gehört oder Seite zu)'); this.autoStop(); this.conn = null; this.level = null; this.info('Sie ist gerade nicht verbunden.'); } });
     });
     clearInterval(this.tick); this.tick = setInterval(() => this.broadcast(), 100);
   },
@@ -2776,11 +2791,12 @@ const Partner = {
   // Gleicher Weg wie die Skripte (HSP-Punktfolge), der auf dem Gerät nachweislich läuft.
   async autoStart() {
     if (this.autoBusy || this.locked || !S.conn.connected) return;
-    this.autoBusy = true; this.auto = true;
+    this.autoBusy = true; this.auto = true; this.log('Starte, Tempo ' + this.speed() + '%');
     S.ctrl.depthMin = 0; S.ctrl.depthMax = 100; S.ctrl.mode = S.ctrl.mode || 'standard';
     Dev.wantStream = CFG.API === 'v3' ? 'partner' : null;
     let ok = false;
     try { ok = await Dev.start({ velocity: this.speed(), strokeMin: 0, strokeMax: 100 }); } finally { this.autoBusy = false; }
+    this.log(ok ? 'Gestartet (' + (Stream.active ? 'Streaming' : 'altes Verfahren') + ')' : 'Start FEHLGESCHLAGEN');
     if (!ok) { this.tell('Sein Gerät ließ sich nicht starten'); toast('Start fehlgeschlagen.'); return; }
     if (!S.play.active) EL.activeScript.textContent = 'Partner: voller Hub';
     acquireWakeLock(); render();
@@ -2789,13 +2805,13 @@ const Partner = {
   },
   autoStop() {
     if (!this.auto || this.autoBusy || !Dev.running || S.play.active || Remote.active) return;
-    this.auto = false; stopAll(false);
+    this.auto = false; this.log('Stopp, weil Regler auf 0 oder Verbindung weg'); stopAll(false);
   },
   async stopByPartner() {
     this.byPartner = true; const p = stopAll(); this.byPartner = false; await p;
   },
   // Gastgeber hat selbst gestoppt: sie kann nicht von allein neu starten
-  onHostStop() { if (!this.byPartner && this.hosting) { this.level = null; this.locked = true; this.tell('⏹ Er hat gestoppt'); } },
+  onHostStop() { if (!this.byPartner && this.hosting) { this.log('Stopp bei dir gedrückt'); this.level = null; this.locked = true; this.tell('⏹ Er hat gestoppt'); } },
   onHostStart(name) { if (!this.byPartner) { this.locked = false; if (this.hosting && name) this.tell('▶ Er hat ' + name + ' gestartet'); } },
   async start(id) {
     if (this.locked) { this.send({ type: 'note', text: 'Er hat gestoppt. Er muss erst selbst wieder starten.' }); return; }
@@ -2806,10 +2822,10 @@ const Partner = {
     if (!d || typeof d !== 'object') return;
     const n = Number(d.value);
     if (d.type === 'level' && Number.isFinite(n)) {
-      this.level = clamp(Math.round(n), 0, 100); this.applyLevel();
+      this.level = clamp(Math.round(n), 0, 100); if (d.done || this.level === 0) this.log('Ihr Regler: ' + this.level + '%'); this.applyLevel();
       if (d.done) this.notify('🎚 Sie stellt auf ' + this.level + '%');
     }
-    else if (d.type === 'stop') { this.notify('⏹ Sie hat gestoppt'); this.level = null; this.stopByPartner(); }
+    else if (d.type === 'stop') { this.notify('⏹ Sie hat gestoppt'); this.log('Sie hat Stopp gedrückt'); this.level = null; this.stopByPartner(); }
     else if (d.type === 'script' && byId(d.value)) { this.notify('▶ Sie wählt ' + byId(d.value).name); this.start(d.value); }
     else if (d.type === 'mode' && ['standard', 'random', 'ultra'].includes(d.value)) { S.ctrl.mode = d.value; render(); this.notify('Sie wählt Modus ' + { standard: 'Standard', random: 'Zufall', ultra: 'Ultra' }[d.value]); }
     else if (d.type === 'seg' && Number.isFinite(n)) { S.rhythm.segDur = clamp(n, 1, 20); render(); if (d.done) this.notify('Sie stellt den Rhythmus auf ' + S.rhythm.segDur + 's'); }
@@ -2879,6 +2895,7 @@ const Partner = {
   init() {
     const $ = id => this.$(id);
     $('partnerStart').onclick = () => this.host();
+    document.addEventListener('visibilitychange', () => this.log(document.hidden ? 'Deine Seite ist im Hintergrund' : 'Deine Seite ist wieder sichtbar'));
     $('partnerEnd').onclick = () => this.end();
     $('partnerCap').oninput = e => { this.cap = +e.target.value; $('partnerCapVal').textContent = this.cap + '%'; ls.set('hcCap2', this.cap); this.applyLevel(); };
     $('herLevel').oninput = e => this.slider(+e.target.value);
