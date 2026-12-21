@@ -260,8 +260,9 @@
     <div class="remote-head"><span>Rhythmus-Dauer</span><b id="herSegVal">2.5s</b></div>
     <input type="range" class="p-range" id="herSeg" min="1" max="20" step="0.5" value="2.5" aria-label="Rhythmus-Dauer">
     <div class="remote-head"><span>Dein Toy</span></div>
-    <button class="btn-connect" id="toyConnect">Toy verbinden</button>
-    <div class="status-text" id="toyStatus">Zuerst in Intiface Central den Server starten.</div>
+    <button class="btn-big" id="toyBle" style="width:100%;">Toy direkt verbinden (Bluetooth)</button>
+    <div class="p-row"><button class="p-btn" id="toyTest">Kurz testen</button><button class="p-btn" id="toyConnect">Über Intiface</button></div>
+    <div class="status-text" id="toyStatus">Toy einschalten, andere Apps dazu schließen.</div>
     <button class="p-btn" id="herForget" style="margin-top:14px;">Verbindung vergessen</button>
   </div>
 </div>
@@ -2467,6 +2468,70 @@ const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { ret
 const LINK_ID = new URLSearchParams(location.search).get('p');
 const GUEST_ID = LINK_ID && LINK_ID !== ls.get('hcHostId') ? LINK_ID : ls.get('hcPartnerOf');
 
+// Satisfyer direkt per Web Bluetooth (Chrome auf Android), ohne Intiface.
+// Protokoll laut buttplug.io/stpihkal: Start 0x01 bzw. Stopp 0x07 auf ...1501,
+// Stärke 0..100 auf ...1502 (4 Byte je Motor).
+const Ble = {
+  SERVICE: '51361500-c5e7-47c7-8a6e-47ebc99d80e8',
+  dev: null, ctl: null, val: null, motors: 0, level: 0, sent: -1, started: false, busy: false, keep: null,
+  get ready() { return !!(this.dev && this.dev.gatt.connected && this.val); },
+
+  async connect() {
+    if (!navigator.bluetooth) { Toy.status('Dieser Browser kann kein Bluetooth. Bitte Chrome auf Android nutzen.'); return; }
+    try {
+      Toy.status('Wähle dein Toy in der Liste…');
+      // Satisfyer sendet oft keinen Namen, deshalb alle Geräte anbieten
+      const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [this.SERVICE] });
+      this.dev = dev;
+      dev.addEventListener('gattserverdisconnected', () => { if (this.dev === dev) { this.val = null; clearInterval(this.keep); Toy.status('Toy getrennt. Bitte neu verbinden.'); } });
+      Toy.status('Verbinde mit ' + (dev.name || 'Gerät') + '…');
+      const server = await dev.gatt.connect();
+      const service = await server.getPrimaryService(this.SERVICE);
+      this.ctl = await service.getCharacteristic('51361501-c5e7-47c7-8a6e-47ebc99d80e8');
+      this.val = await service.getCharacteristic('51361502-c5e7-47c7-8a6e-47ebc99d80e8');
+      this.motors = 0; this.started = false; this.sent = -1;
+      clearInterval(this.keep);
+      this.keep = setInterval(() => this.flush(true), 1000);   // ohne Nachschub schaltet das Toy ab
+      Toy.status('Toy direkt verbunden: ' + (dev.name || 'Satisfyer'));
+      this.set(this.level);
+    } catch (e) {
+      this.val = null;
+      Toy.status(e.name === 'NotFoundError' ? 'Kein Gerät gewählt, oder dieses Gerät ist kein passender Satisfyer. (' + e.message + ')' : 'Verbindung fehlgeschlagen: ' + e.message);
+    }
+  },
+
+  set(level) { this.level = Math.round(clamp(level, 0, 100)); this.flush(false); },
+
+  // Immer nur ein Schreibvorgang gleichzeitig, gesendet wird der neueste Wert
+  async flush(repeat) {
+    if (!this.ready || this.busy || (!repeat && this.level === this.sent)) return;
+    this.busy = true;
+    const level = this.level;
+    try {
+      if (level === 0) {
+        if (this.started) { await this.write(0); await this.ctl.writeValue(Uint8Array.of(0x07)); this.started = false; }
+      } else {
+        if (!this.started) { await this.ctl.writeValue(Uint8Array.of(0x01)); this.started = true; }
+        await this.write(level);
+      }
+      this.sent = level;
+    } catch (e) { Toy.status('Senden fehlgeschlagen: ' + e.message); }
+    this.busy = false;
+    if (this.level !== level) this.flush(false);
+  },
+  // Anzahl der Motoren ist je Modell verschieden: beim ersten Mal ausprobieren
+  async write(level) {
+    for (const n of this.motors ? [this.motors] : [3, 2, 1]) {
+      try { await this.val.writeValue(new Uint8Array(n * 4).fill(level)); this.motors = n; return; }
+      catch (e) { if (n === 1 || this.motors) throw e; }
+    }
+  },
+  test() {
+    if (!this.ready && !Toy.devices.size) { Toy.status('Zuerst verbinden.'); return; }
+    Toy.set(40, true); setTimeout(() => Toy.set(0, true), 2000);
+  },
+};
+
 const Toy = {   // ihr Bluetooth-Toy über Intiface Central (Buttplug-Protokoll v3)
   ws: null, devices: new Map(), id: 1, ping: null, level: 0, last: 0, timer: null,
   send(type, body = {}) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify([{ [type]: { Id: ++this.id, ...body } }])); },
@@ -2497,6 +2562,7 @@ const Toy = {   // ihr Bluetooth-Toy über Intiface Central (Buttplug-Protokoll 
   },
   set(level, force) {
     this.level = clamp(level, 0, 100);
+    Ble.set(this.level);
     clearTimeout(this.timer);
     const wait = 100 - (Date.now() - this.last);
     if (wait > 0 && !force) { this.timer = setTimeout(() => this.set(this.level), wait); return; }
@@ -2678,6 +2744,8 @@ const Partner = {
     $('herLevel').oninput = e => this.slider(+e.target.value);
     $('herLevel').onchange = e => this.slider(+e.target.value, true);
     $('herForget').onclick = () => this.forget();
+    $('toyBle').onclick = () => Ble.connect();
+    $('toyTest').onclick = () => Ble.test();
     $('partnerNew').onclick = () => this.newLink();
     $('partnerClimax').onclick = () => this.hostClimax();
     $('herStop').onclick = () => { this.slider(0); this.send({ type: 'stop' }); };
