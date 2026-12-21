@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0a0a0f">
 <title>The Handy Controller</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap');
   :root {
@@ -2784,7 +2787,7 @@ const Partner = {
   },
   async hostClimax() {
     this.send({ type: 'climax' });
-    if (S.conn.connected) { this.byPartner = true; const p = playScript('ich_komme'); this.byPartner = false; await p; }
+    if (S.conn.connected) { this.byPartner = true; const p = startOhGott(); this.byPartner = false; await p; }
   },
   broadcast() {
     const d = { type: 'state', connected: !!S.conn.connected, running: Dev.running && !Engine.paused,
@@ -2858,7 +2861,7 @@ const Partner = {
   async start(id) {
     if (this.locked) { this.send({ type: 'note', text: 'Er hat ausgeschaltet' }); return; }
     if (!S.conn.connected) { this.send({ type: 'note', text: 'Sein Gerät ist noch nicht verbunden.' }); return; }
-    this.byPartner = true; const p = playScript(id); this.byPartner = false; await p;
+    this.byPartner = true; const p = id === 'ich_komme' ? startOhGott() : playScript(id); this.byPartner = false; await p;
   },
   command(d) {
     if (!d || typeof d !== 'object') return;
@@ -2872,7 +2875,7 @@ const Partner = {
       if (d.done) this.notify('🎚 Sie stellt auf ' + this.level + '%');
     }
     else if (d.type === 'stop') { this.notify('⏹ Sie hat gestoppt'); this.log('Sie hat Stopp gedrückt'); this.level = null; this.stopByPartner(); }
-    else if (d.type === 'script' && byId(d.value)) { this.notify('▶ Sie wählt ' + byId(d.value).name); this.start(d.value); }
+    else if (d.type === 'script' && byId(d.value)) { this.notify('▶ Sie wählt ' + tile(byId(d.value)).name); this.start(d.value); }
     else if (d.type === 'mode' && ['standard', 'random', 'ultra'].includes(d.value)) { S.ctrl.mode = d.value; render(); this.notify('Sie wählt Modus ' + { standard: 'Standard', random: 'Zufall', ultra: 'Ultra' }[d.value]); }
     else if (d.type === 'range' && Number.isFinite(Number(d.lo)) && Number.isFinite(Number(d.hi))) {
       const lo = clamp(Math.round(d.lo), 0, 100 - CFG.MIN_DEPTH_GAP), hi = clamp(Math.round(d.hi), lo + CFG.MIN_DEPTH_GAP, 100);
@@ -3020,7 +3023,7 @@ const Partner = {
     $('toyConnect').onclick = () => { ls.set('hcToy', '1'); Toy.connect(); };
     $('herSeg').oninput = e => { $('herSegVal').textContent = e.target.value + 's'; this.act('seg', +e.target.value); };
     $('herSeg').onchange = e => this.act('seg', +e.target.value, true);
-    $('herScripts').innerHTML = SCRIPTS.map(s => `<button class="p-btn" data-pscript="${s.id}">${s.icon} ${s.name}</button>`).join('');
+    $('herScripts').innerHTML = SCRIPTS.map(s => `<button class="p-btn" data-pscript="${s.id}">${tile(s).icon} ${tile(s).name}</button>`).join('');
     document.querySelectorAll('[data-pscript]').forEach(b => b.onclick = () => this.act('script', b.dataset.pscript));
     document.querySelectorAll('[data-pmode]').forEach(b => b.onclick = () => this.act('mode', b.dataset.pmode));
     window.addEventListener('pagehide', () => { if (GUEST_ID) Toy.set(0, true); });
@@ -3449,6 +3452,7 @@ const OhGott = {
 
     const ok = await Dev.start();
     if (!ok) return;
+    if (!S.play.ohGott) { await Dev.stop(); return; }   // während des Starts gestoppt
 
     Stats.startTimer();
     Progress.start();
@@ -3854,16 +3858,25 @@ document.addEventListener('visibilitychange', () => {
 // ═══════════════════════════════════════════════════════════
 // INITIALISIERUNG
 // ═══════════════════════════════════════════════════════════
+// "Oh Gott" steht dort, wo früher das Skript "Ich komme" war
+const tile = s => s.id === 'ich_komme' ? { id: s.id, icon: '💦', name: 'Oh Gott', desc: 'Voll und Spitze im Wechsel' } : s;
+async function startOhGott() {
+  const gen = Partner.stops;
+  await stopAll(false);                    // Fernbedienung oder Skript sauber beenden
+  if (gen !== Partner.stops) return;       // inzwischen gestoppt
+  await OhGott.run();
+}
+
 function buildScripts() {
   const grid = EL.scriptsGrid;
   SCRIPTS.forEach(s => {
     const b = document.createElement('button');
     b.className = 'script-btn'; b.id = 'btn_' + s.id; b.disabled = true;
-    b.innerHTML = `<span class="s-icon">${s.icon}</span><span class="s-name">${s.name}</span><span class="s-desc">${s.desc}</span>`;
+    b.innerHTML = `<span class="s-icon">${tile(s).icon}</span><span class="s-name">${tile(s).name}</span><span class="s-desc">${tile(s).desc}</span>`;
     b.addEventListener('click', () => {
       if (!S.conn.connected) { setStatus('Bitte zuerst verbinden', 'error'); setTimeout(() => setStatus('Nicht verbunden', ''), 2000); return; }
       S.ctrl.userTouchedSpeed = false;
-      playScript(s.id);
+      if (s.id === 'ich_komme') startOhGott(); else playScript(s.id);
     });
     grid.appendChild(b);
   });
@@ -4175,6 +4188,7 @@ async function freshCheck() {
   } catch (e) {}
 }
 freshCheck();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
