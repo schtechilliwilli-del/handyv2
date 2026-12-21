@@ -254,7 +254,8 @@
     <div class="remote-head"><span>Höchstes Tempo (dein Gerät)</span><b id="partnerCapVal">50%</b></div>
     <input type="range" class="p-range" id="partnerCap" min="10" max="100" step="1" aria-label="Höchstes Tempo für den gemeinsamen Regler">
     <div class="p-row"><button class="p-btn" id="partnerEnd">Partnermodus aus</button></div>
-    <pre id="partnerLog" style="font:11px/1.5 monospace;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;padding:10px;border:1px solid currentColor;border-radius:8px;user-select:text;">Protokoll</pre>
+    <pre id="partnerLog" style="font:11px/1.5 monospace;white-space:pre-wrap;word-break:break-word;max-height:420px;overflow:auto;padding:10px;border:1px solid currentColor;border-radius:8px;user-select:text;">Protokoll</pre>
+    <button class="p-btn" id="partnerLogCopy">Protokoll kopieren</button>
   </div>
   <div id="partnerGuest" hidden>
     <div class="remote-head"><span>Dein Toy</span></div>
@@ -881,6 +882,7 @@ async function api(endpoint, method = 'GET', body = null) {
     Net.rateReset = clamp(isFinite(secs) ? secs : 5, 1, 60);
   }
 
+  if (!r.ok) Partner.log(endpoint + ' abgelehnt: HTTP ' + r.status);
   let json = null;
   try { const t = await r.text(); json = t ? JSON.parse(t) : null; } catch (e) { json = null; }
 
@@ -914,6 +916,11 @@ async function api(endpoint, method = 'GET', body = null) {
     return { ok: false, error: { kind, ...error } };
   }
 
+  if (endpoint.startsWith('/hamp/')) {
+    const line = endpoint + ' ' + (body ? JSON.stringify(body) + ' ' : '') + '> ' + JSON.stringify(result).slice(0, 140);
+    if (endpoint !== '/hamp/state' || line !== Partner.lastState) Partner.log(line);
+    if (endpoint === '/hamp/state') Partner.lastState = line;
+  }
   Net.failStreak = 0;
   if (S.conn.connected && S.conn.status !== 'connected') setStatus('Verbunden ✓', 'connected');
   return { ok: true, result };
@@ -2698,7 +2705,7 @@ const Partner = {
   log(t) {
     if (GUEST_ID) return;
     this.lines.push(new Date().toLocaleTimeString('de-DE') + '  ' + t);
-    if (this.lines.length > 80) this.lines.shift();
+    if (this.lines.length > 200) this.lines.shift();
     const el = document.getElementById('partnerLog');
     if (el) { el.textContent = this.lines.join('\n'); el.scrollTop = el.scrollHeight; }
   },
@@ -2744,11 +2751,12 @@ const Partner = {
       c.on('close', () => { if (this.conn === c) { this.log('Verbindung zu ihr weg (12 s nichts gehört oder Seite zu)'); this.autoStop(); this.conn = null; this.level = null; this.info('Sie ist gerade nicht verbunden.'); } });
     });
     clearInterval(this.tick); this.tick = setInterval(() => this.broadcast(), 100);
+    clearInterval(this.watch); this.watch = setInterval(() => { if (Remote.active && Dev.running) api('/hamp/state'); }, 3000);
   },
   end() {
     ls.set('hcHostOn', null);
     this.send({ type: 'bye' });
-    clearInterval(this.tick);
+    clearInterval(this.tick); clearInterval(this.watch);
     const peer = this.peer; this.peer = null; this.conn = null; this.level = null;
     setTimeout(() => peer && peer.destroy(), 200);
     this.$('partnerHost').hidden = true; this.$('partnerShared').hidden = true; this.$('partnerStart').hidden = false; this.info('Aus. Sie kann nichts steuern.');
@@ -2926,6 +2934,7 @@ const Partner = {
   init() {
     const $ = id => this.$(id);
     $('partnerStart').onclick = () => this.host();
+    $('partnerLogCopy').onclick = async () => { try { await navigator.clipboard.writeText(this.lines.join('\n')); toast('Protokoll kopiert'); } catch (e) { toast('Kopieren nicht möglich'); } };
     document.addEventListener('visibilitychange', () => this.log(document.hidden ? 'Deine Seite ist im Hintergrund' : 'Deine Seite ist wieder sichtbar'));
     $('partnerEnd').onclick = () => this.end();
     $('partnerCap').oninput = e => { this.cap = +e.target.value; $('partnerCapVal').textContent = this.cap + '%'; ls.set('hcCap2', this.cap); this.applyLevel(); };
