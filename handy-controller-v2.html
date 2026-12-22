@@ -199,6 +199,20 @@
   .p-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
   .p-btn { background:var(--bg); border:1px solid var(--border); border-radius:10px; color:var(--text); padding:10px 6px; cursor:pointer; font:inherit; font-size:0.85rem; }
   .p-btn.active { border-color:var(--accent); color:var(--accent); }
+  .p-switch { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:12px 0 4px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:var(--bg); }
+  .p-switch b { font-size:0.92rem; font-weight:600; display:block; }
+  .p-switch small { color:var(--muted); font-size:0.75rem; }
+  .sw { flex:none; position:relative; width:52px; height:30px; border-radius:15px; border:1px solid var(--border); background:var(--surface); cursor:pointer; padding:0; transition:background .2s; }
+  .sw::after { content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:var(--muted); transition:transform .2s, background .2s; }
+  .sw[aria-checked=true] { background:var(--glow); border-color:var(--accent); }
+  .sw[aria-checked=true]::after { transform:translateX(22px); background:var(--accent); }
+  .sw[hidden] { display:none; }
+  .g-bar { height:6px; border-radius:3px; background:var(--border); margin-top:8px; overflow:hidden; }
+  .g-bar i { display:block; height:100%; width:0; background:var(--accent); transition:width .5s linear; }
+  .sub-fold { margin-top:16px; }
+  .sub-fold .chev { transition:transform .2s; font-size:0.9rem; }
+  .sub-fold.folded .chev { transform:rotate(-90deg); }
+  #scriptsBox { padding-bottom:12px; }
   .p-status { font-size:1.05rem; margin-bottom:12px; color:var(--accent); }
   body.guest .col > :not(#partnerCard):not(#viewCard), body.guest .card:not(#partnerCard):not(#viewCard) { display:none !important; }
   body.guest #btnSimple { display:none; }
@@ -268,8 +282,11 @@
       <button class="btn-big" id="herClimax">💦 Ich komme!</button>
       <button class="btn-big stop" id="herStop">⏹ Stopp</button>
     </div>
-    <button class="p-btn" id="notAus" style="width:100%;" hidden>Single-Modus</button>
-    <div class="p-status" id="otherInfo" hidden></div>
+    <div class="p-switch">
+      <div><b>Single-Modus</b><small id="singleState">Aus: ihr steuert gemeinsam</small></div>
+      <button class="sw" id="notAus" role="switch" aria-checked="false" aria-label="Single-Modus" hidden></button>
+    </div>
+    <div class="p-status" id="otherInfo" hidden style="margin-top:8px;font-size:0.9rem;"></div>
     <div class="remote-head"><span>Spiele</span></div>
     <div class="p-row">
       <button class="p-btn" data-pgame="build">📈 Gemeinsamer Aufbau</button>
@@ -280,10 +297,11 @@
       <input type="range" class="p-range" id="gameMin" min="1" max="30" step="1" value="10" aria-label="Dauer in Minuten">
       <button class="btn-big" id="gameStart" style="width:100%;">▶ Start</button>
     </div>
-    <div class="p-status" id="gameInfo" hidden></div>
-    <button class="p-btn" id="scriptsToggle" style="width:100%;margin-top:10px;" aria-expanded="false">▸ Skripte</button>
+    <div class="p-status" id="gameInfo" hidden><span id="gameText"></span><div class="g-bar"><i id="gameBar"></i></div></div>
+    <div class="card-title foldable sub-fold folded" id="scriptsToggle" role="button" tabindex="0" aria-expanded="false" style="margin-bottom:12px;">▸ Skripte<span class="chev">▾</span></div>
     <div id="scriptsBox" hidden>
       <div class="p-grid" id="herScripts"></div>
+      <div class="remote-head" style="margin-top:14px;"><span>Rhythmus-Ablauf der Skripte</span></div>
       <div class="p-row">
         <button class="p-btn" data-pmode="standard">Standard</button>
         <button class="p-btn" data-pmode="random">Zufall</button>
@@ -292,7 +310,6 @@
     </div>
   </div>
   <div id="partnerHost" hidden>
-    <div class="p-row"><button class="p-btn" id="partnerEnd">Partnermodus aus</button></div>
     <pre id="partnerLog" style="font:11px/1.5 monospace;white-space:pre-wrap;word-break:break-word;max-height:420px;overflow:auto;padding:10px;border:1px solid currentColor;border-radius:8px;user-select:text;">Protokoll</pre>
     <button class="p-btn" id="partnerLogCopy">Protokoll kopieren</button>
   </div>
@@ -2744,19 +2761,19 @@ const Game = {
     this.dur[type] = clamp(Math.round(min) || (type === 'build' ? 10 : 5), 1, 30) * 60;
     if (!S.conn.connected) { toast('Erst The Handy verbinden.'); Partner.send({ type: 'note', text: 'Sein Gerät ist noch nicht verbunden.' }); return; }
     this.end();
-    this.type = type; this.t0 = this.resumedAt = Date.now(); this.pauseUntil = 0; this.loser = null; this.stops = Partner.stops;
+    this.type = type; this.t0 = this.resumedAt = Date.now() + 3000; this.began = false;   // 3 s Start-Countdown this.pauseUntil = 0; this.loser = null; this.stops = Partner.stops;
     this.nextPause = type === 'build' ? this.t0 + rnd(...this.pauses.after) * 1000 : Infinity;
     const name = type === 'build' ? 'Gemeinsamer Aufbau' : 'Wer hält durch';
     Partner.log('Spiel: ' + name); Partner.tell('🎮 ' + name + ' läuft'); toast('🎮 ' + name + ' läuft');
     this.resent = this.logged = 0;
     Partner.log('Höchstes Tempo für das Spiel: ' + Partner.cap + '%');
-    Partner.level = 0; Partner.applyLevel();
     this.timer = setInterval(() => this.tick(), 500);
   },
   end() { clearInterval(this.timer); this.timer = null; this.type = null; this.pauseUntil = 0; },
   tick() {
     const now = Date.now();
     if (Partner.stops !== this.stops || Partner.locked) return this.end();
+    if (!this.began) { if (now < this.t0) return; this.began = true; Partner.level = 0; Partner.applyLevel(); return; }
     if (this.pauseUntil) {
       if (now < this.pauseUntil) return;
       this.pauseUntil = 0; this.resumedAt = now; this.nextPause = now + rnd(...this.pauses.after) * 1000;
@@ -2787,16 +2804,22 @@ const Game = {
     this.end();
   },
   info() {
-    if (this.type) return { type: this.type, left: Math.max(0, Math.ceil(this.dur[this.type] - (Date.now() - this.t0) / 1000)), pause: !!this.pauseUntil };
+    if (this.type) {
+      const el = Math.max(0, (Date.now() - this.t0) / 1000), tot = this.dur[this.type];
+      return { type: this.type, pre: Math.max(0, Math.ceil((this.t0 - Date.now()) / 1000)), el: Math.floor(Math.min(el, tot)), tot, over: Math.floor(Math.max(0, el - tot)), pause: !!this.pauseUntil };
+    }
     return this.loser && Date.now() < this.loserUntil ? { loser: this.loser } : null;
   },
+  mmss(n) { return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); },
   text(g) {
     if (!g) return '';
     if (g.loser) return g.loser === (GUEST_ID ? 'guest' : 'host') ? '😅 Verloren. Du erfüllst ' + (GUEST_ID ? 'ihm' : 'ihr') + ' einen Wunsch.' : '🏆 Gewonnen! Du hast einen Wunsch frei.';
-    const time = Math.floor(g.left / 60) + ':' + String(g.left % 60).padStart(2, '0');
-    if (g.type === 'duel') return g.left ? '🏁 Wer hält durch: volles Tempo in ' + time : '🏁 Volles Tempo. Wer hält durch?';
-    return g.pause ? '⏸ Überraschungspause…' : '📈 Aufbau: noch ' + time;
+    const name = g.type === 'duel' ? '🏁 Wer hält durch' : '📈 Gemeinsamer Aufbau';
+    if (g.pre) return name + ': Start in ' + g.pre + '…';
+    if (g.type === 'duel') return g.el < g.tot ? name + ' ' + this.mmss(g.el) + ' von ' + this.mmss(g.tot) + ', volles Tempo in ' + this.mmss(g.tot - g.el) : name + ': volles Tempo seit ' + this.mmss(g.over);
+    return (g.pause ? '⏸ Überraschungspause, ' : '') + name + ' ' + this.mmss(g.el) + ' von ' + this.mmss(g.tot) + ', noch ' + this.mmss(g.tot - g.el);
   },
+  bar(g) { return !g || g.loser || g.pre ? 0 : Math.round(Math.min(1, g.el / g.tot) * 100); },
 };
 
 const Partner = {
@@ -2884,8 +2907,10 @@ const Partner = {
   },
   // Gleiche Anzeige für beide: Status, Regler, Skript, Modus, Dauer
   paint(d) {
-    const gt = Game.text(d.game); this.$('gameInfo').hidden = !gt; this.$('gameInfo').textContent = gt;
+    const gt = Game.text(d.game); this.$('gameInfo').hidden = !gt; this.$('gameText').textContent = gt; this.$('gameBar').style.width = Game.bar(d.game) + '%'; this.$('gameBar').parentNode.hidden = !d.game || !!d.game.loser;
     if (GUEST_ID && d.game && d.game.loser && !this.sawLoser) this.notify(gt);
+    if (GUEST_ID && d.game && d.game.pre && !this.sawPre) this.notify('🎮 ' + gt);
+    this.sawPre = !!(d.game && d.game.pre);
     this.sawLoser = !!(d.game && d.game.loser);
     this.$('hisStatus').textContent = !d.connected ? 'The Handy ist nicht verbunden' : d.running ? 'Läuft: ' + (d.script || '') : 'Steht';
     document.querySelectorAll('[data-pscript]').forEach(b => b.classList.toggle('active', b.dataset.pscript === d.scriptId && d.running));
@@ -2893,7 +2918,7 @@ const Partner = {
     const solo = !!(GUEST_ID && d.single);
     if (GUEST_ID) {
       this.single = solo;
-      const o = this.$('otherInfo');
+      const o = this.$('otherInfo'); this.drawSingle(solo);
       o.hidden = !solo; o.textContent = solo ? 'Er: ' + (d.running ? 'läuft ' + (d.script || '') : 'steht') + ', Intensität ' + (d.level || 0) + '%, Bereich ' + d.lo + ' bis ' + d.hi + '%' : '';
       if (solo !== this.wasSolo) { this.wasSolo = solo; if (solo) { const m = +this.$('herLevel').value; Toy.set(m ? Math.max(5, m) : 0, true); } }
     }
@@ -2949,9 +2974,10 @@ const Partner = {
     if (!GUEST_ID && this.locked && this.herView) { const v = this.herView; t = 'Sie: Intensität ' + (v.level || 0) + '%, Bereich ' + v.lo + ' bis ' + v.hi + '%'; }
     el.hidden = !t; el.textContent = t;
   },
+  drawSingle(on) { this.$('singleState').textContent = on ? 'An: jeder steuert nur sein eigenes Gerät' : 'Aus: ihr steuert gemeinsam'; },
   drawNotAus() {
     const b = this.naBtn; if (!b) return;
-    b.hidden = !this.hosting; b.textContent = this.locked ? '✓ Single-Modus an (tippen zum Beenden)' : 'Single-Modus'; b.classList.toggle('active', this.locked);
+    b.hidden = !this.hosting; b.setAttribute('aria-checked', String(this.locked)); this.drawSingle(this.locked);
   },
   async start(id) {
     Game.end();
@@ -3108,7 +3134,6 @@ const Partner = {
     $('partnerStart').onclick = () => this.host();
     $('partnerLogCopy').onclick = async () => { try { await navigator.clipboard.writeText(this.lines.join('\n')); toast('Protokoll kopiert'); } catch (e) { toast('Kopieren nicht möglich'); } };
     document.addEventListener('visibilitychange', () => this.log(document.hidden ? 'Deine Seite ist im Hintergrund' : 'Deine Seite ist wieder sichtbar'));
-    $('partnerEnd').onclick = () => this.end();
     this.naBtn = $('notAus');
     setInterval(() => { if (GUEST_ID) this.send({ type: 'view', level: +$('herLevel').value, lo: +$('herLo').value, hi: +$('herHi').value }); }, 1500);
     this.naBtn.onclick = () => this.locked ? this.release() : this.notAus();
@@ -3130,7 +3155,8 @@ const Partner = {
     });
     $('gameMin').oninput = e => { if (pick) mins[pick] = +e.target.value; $('gameMinVal').textContent = e.target.value + ' Min'; };
     $('gameStart').onclick = () => { if (!pick) return; this.act('game', { type: pick, min: mins[pick] }); $('gameSetup').hidden = true; document.querySelectorAll('[data-pgame]').forEach(x => x.classList.remove('active')); pick = null; };
-    $('scriptsToggle').onclick = () => { const o = $('scriptsBox').hidden; $('scriptsBox').hidden = !o; $('scriptsToggle').textContent = (o ? '▾' : '▸') + ' Skripte'; $('scriptsToggle').setAttribute('aria-expanded', o); };
+    const fold = () => { const open = $('scriptsBox').hidden; $('scriptsBox').hidden = !open; $('scriptsToggle').classList.toggle('folded', !open); $('scriptsToggle').setAttribute('aria-expanded', String(open)); };
+    $('scriptsToggle').onclick = fold; $('scriptsToggle').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fold(); } };
     $('herScripts').innerHTML = SCRIPTS.map(s => `<button class="p-btn" data-pscript="${s.id}">${tile(s).icon} ${tile(s).name}</button>`).join('');
     document.querySelectorAll('[data-pscript]').forEach(b => b.onclick = () => this.act('script', b.dataset.pscript));
     document.querySelectorAll('[data-pmode]').forEach(b => b.onclick = () => this.act('mode', b.dataset.pmode));
