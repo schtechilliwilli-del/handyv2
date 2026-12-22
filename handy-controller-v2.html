@@ -2751,6 +2751,8 @@ const Game = {
     this.nextPause = type === 'build' ? this.t0 + rnd(...this.pauses.after) * 1000 : Infinity;
     const name = type === 'build' ? 'Gemeinsamer Aufbau' : 'Wer hält durch';
     Partner.log('Spiel: ' + name); Partner.tell('🎮 ' + name + ' läuft'); toast('🎮 ' + name + ' läuft');
+    this.resent = this.logged = 0;
+    Partner.log('Höchstes Tempo für das Spiel: ' + Partner.cap + '%');
     Partner.level = 0; Partner.applyLevel();
     this.timer = setInterval(() => this.tick(), 500);
   },
@@ -2764,13 +2766,18 @@ const Game = {
       Partner.level = this.level(); Partner.applyLevel(); return;
     }
     // Du hast selbst etwas anderes gestartet: Spiel vorbei
-    if (!Remote.active && !Partner.autoBusy && now - this.resumedAt > 4000) return this.end();
+    if (!Remote.active && !Partner.autoBusy && now - this.resumedAt > 4000) { Partner.log('Spiel beendet: Fernbedienung ist nicht aktiv (Start fehlgeschlagen oder etwas anderes gestartet)'); return this.end(); }
     const lv = this.level();
     if (now >= this.nextPause && lv < 95) {
       this.pauseUntil = now + rnd(...this.pauses.len) * 1000;
       Partner.level = null; Partner.auto = false; stopAll(false); return;
     }
     if (lv !== Partner.level) { Partner.level = lv; Partner.applyLevel(); }
+    // Alle 5 s das Tempo erneut zum Gerät schicken, falls ein Befehl verloren ging; alle 10 s ins Protokoll
+    if (now - (this.resent || 0) > 5000 && Remote.active && Dev.running && !Partner.autoBusy) {
+      this.resent = now; Q.lastSent.delete('velocity'); Remote.speed = Partner.speed(); Remote.sendSpeed();
+      if (now - (this.logged || 0) > 10000) { this.logged = now; Partner.log('Spiel: Stufe ' + lv + '%, Tempo am Gerät ' + Remote.speed + '% (Höchstes Tempo ' + Partner.cap + '%)'); }
+    }
     if (lv >= 100 && this.type === 'build') { Partner.tell('📈 Gipfel erreicht'); toast('📈 Gipfel erreicht'); this.end(); }
   },
   level() { return clamp(Math.round((Date.now() - this.t0) / 10 / this.dur[this.type]), 0, 100); },
