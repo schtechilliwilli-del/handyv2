@@ -259,6 +259,7 @@
   <div class="status-text" id="partnerInfo"></div>
   <div id="partnerShared" hidden>
     <div class="p-status" id="hisStatus">Noch nicht verbunden</div>
+    <div class="p-status" id="batteryInfo" hidden style="font-size:0.9rem;margin-top:-6px;"></div>
     <div class="v-pads">
       <div class="v-col">
         <span>Bereich</span>
@@ -2501,6 +2502,7 @@ const GUEST_ID = LINK_ID && LINK_ID !== ls.get('hcHostId') ? LINK_ID : ls.get('h
 const Ble = {
   SERVICE: '51361500-c5e7-47c7-8a6e-47ebc99d80e8',
   dev: null, ctl: null, val: null, motors: 0, level: 0, sent: -1, started: false, busy: false, keep: null,
+  battery: null, battChar: null, battTimer: null,   // null = unbekannt, -1 = Toy meldet keinen Akku
   get ready() { return !!(this.dev && this.dev.gatt.connected && this.val); },
 
   // Protokoll zum Abfotografieren
@@ -2528,15 +2530,16 @@ const Ble = {
       this.log('Suche: alle Geräte');
       Toy.status('Wähle dein Toy in der Liste…');
       // Immer alle Geräte zeigen: der Satisfyer-Filter ließ die Liste auf ihrem Handy leer
-      const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [this.SERVICE] });
+      const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [this.SERVICE, 'battery_service'] });
       this.dev = dev;
-      dev.addEventListener('gattserverdisconnected', () => { if (this.dev === dev) { this.val = null; clearInterval(this.keep); Toy.status('Toy getrennt. Bitte neu verbinden.'); this.log('Verbindung getrennt'); } });
+      dev.addEventListener('gattserverdisconnected', () => { if (this.dev === dev) { this.val = null; clearInterval(this.keep); clearInterval(this.battTimer); this.battery = null; this.battChar = null; Toy.status('Toy getrennt. Bitte neu verbinden.'); this.log('Verbindung getrennt'); } });
       Toy.status('Verbinde mit ' + (dev.name || 'Gerät') + '…');
       this.log('Gewählt: ' + (dev.name || 'ohne Namen'));
       this.log('Schritt 1: verbinden…');
       let server;
       try { server = await dev.gatt.connect(); }
       catch (e) { this.log('1. Versuch: ' + e.name + ', ' + e.message); await new Promise(r => setTimeout(r, 1000)); server = await dev.gatt.connect(); }
+      this.server = server;
       this.log('Schritt 2: Satisfyer-Dienst suchen…');
       const service = await server.getPrimaryService(this.SERVICE);
       this.log('Schritt 3: Steuerung öffnen…');
@@ -2548,6 +2551,7 @@ const Ble = {
       Toy.status('Toy direkt verbunden: ' + (dev.name || 'Satisfyer'));
       this.log('VERBUNDEN');
       this.set(this.level);
+      this.initBattery();
     } catch (e) {
       this.val = null;
       this.log('FEHLER: ' + e.name + ', ' + e.message);
@@ -2559,6 +2563,21 @@ const Ble = {
     }
   },
 
+  // Akkustand über den normalen Bluetooth-Akkudienst, falls das Toy ihn meldet
+  async initBattery() {
+    this.battery = null; this.battChar = null; clearInterval(this.battTimer);
+    try {
+      const svc = await (this.server || this.dev.gatt).getPrimaryService('battery_service');
+      this.battChar = await svc.getCharacteristic('battery_level');
+      await this.readBattery();
+      try { await this.battChar.startNotifications(); this.battChar.addEventListener('characteristicvaluechanged', e => { this.battery = e.target.value.getUint8(0); }); } catch (e) {}
+      this.battTimer = setInterval(() => this.readBattery(), 60000);
+    } catch (e) { this.battery = -1; this.log('Akku: nicht abrufbar (' + e.name + ', ' + e.message + ')'); }
+  },
+  async readBattery() {
+    if (!this.battChar || !this.dev || !this.dev.gatt.connected) return;
+    try { this.battery = (await this.battChar.readValue()).getUint8(0); this.log('Akku: ' + this.battery + '%'); } catch (e) { this.log('Akku lesen FEHLER: ' + e.message); }
+  },
   set(level) { this.level = Math.round(clamp(level, 0, 100)); this.flush(false); },
 
   // Immer nur ein Schreibvorgang gleichzeitig, gesendet wird der neueste Wert
@@ -2969,6 +2988,12 @@ const Partner = {
     if (this.auto) { this.auto = false; this.level = null; await this.stopByPartner(); }   // lief nur wegen ihrer Steuerung
   },
   release() { this.locked = false; ls.set('hcNotAus', null); this.drawNotAus(); this.log('Single-Modus aus'); this.tell('Er hat den Single-Modus beendet'); },
+  drawBattery() {
+    const v = GUEST_ID ? Ble.battery : (this.herView ? this.herView.battery : null), el = this.$('batteryInfo');
+    const who = GUEST_ID ? 'Dein Toy' : 'Ihr Toy';
+    el.hidden = v === null || v === undefined;
+    if (!el.hidden) el.textContent = v < 0 ? '🔋 ' + who + ' meldet keinen Akkustand' : (v <= 15 ? '🪫 ' : '🔋 ') + who + ': Akku ' + v + '%' + (v <= 15 ? ', bald leer' : '');
+  },
   drawOther() {
     const el = this.$('otherInfo'); let t = '';
     if (!GUEST_ID && this.locked && this.herView) { const v = this.herView; t = 'Sie: Intensität ' + (v.level || 0) + '%, Bereich ' + v.lo + ' bis ' + v.hi + '%'; }
@@ -2988,7 +3013,7 @@ const Partner = {
   command(d) {
     if (!d || typeof d !== 'object') return;
     const n = Number(d.value);
-    if (d.type === 'view') { this.herView = { level: Math.round(Number(d.level) || 0), lo: Math.round(Number(d.lo) || 0), hi: Math.round(Number(d.hi) || 100) }; this.drawOther(); return; }
+    if (d.type === 'view') { this.herView = { level: Math.round(Number(d.level) || 0), lo: Math.round(Number(d.lo) || 0), hi: Math.round(Number(d.hi) || 100), battery: Number.isFinite(d.battery) ? Math.round(d.battery) : null }; this.drawOther(); this.drawBattery(); return; }
     if (this.locked) return;   // Single-Modus: ihre Befehle steuern dein Gerät nicht
     if (d.type === 'level' && Number.isFinite(n)) {
       Game.end();
@@ -3135,7 +3160,7 @@ const Partner = {
     $('partnerLogCopy').onclick = async () => { try { await navigator.clipboard.writeText(this.lines.join('\n')); toast('Protokoll kopiert'); } catch (e) { toast('Kopieren nicht möglich'); } };
     document.addEventListener('visibilitychange', () => this.log(document.hidden ? 'Deine Seite ist im Hintergrund' : 'Deine Seite ist wieder sichtbar'));
     this.naBtn = $('notAus');
-    setInterval(() => { if (GUEST_ID) this.send({ type: 'view', level: +$('herLevel').value, lo: +$('herLo').value, hi: +$('herHi').value }); }, 1500);
+    setInterval(() => { if (GUEST_ID) this.send({ type: 'view', level: +$('herLevel').value, lo: +$('herLo').value, hi: +$('herHi').value, battery: Ble.battery }); this.drawBattery(); }, 1500);
     this.naBtn.onclick = () => this.locked ? this.release() : this.notAus();
     this.pad($('padLevel'), false); this.pad($('padRange'), true); this.draw();
     $('herForget').onclick = () => this.forget();
