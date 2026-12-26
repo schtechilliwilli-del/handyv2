@@ -1987,7 +1987,7 @@ const Stream = {
   travel(x, to, pct, k = 1) {
     const mm = Math.abs(to - x) / 100 * 96;
     const full = mm / (32 + clamp(pct, 0, 100) / 100 * 368) * 1000;
-    return Math.max(170, Math.round(Math.min(full * k, mm / 32 * 1000)));
+    return Math.max(90, Math.round(Math.min(full * k, mm / 32 * 1000)));
   },
 
   // Punkte erzeugen, bis die Folge bei `until` ms angekommen ist
