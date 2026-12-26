@@ -1941,7 +1941,7 @@ const PATTERNS = {
 
 const Stream = {
   active: false, script: null, gen: null, timer: null, sig: '', sent: [], index: 0,
-  startedAt: 0, override: null, busy: false, lastSend: 0, token: 0,
+  startedAt: 0, override: null, busy: false, lastSend: 0, token: 0, nextDeep: 0,
 
   wants(id) { return CFG.API === 'v3' && PATTERNS[id] && !(S.customRhythms[id] || []).length; },
   settings() {
@@ -1961,22 +1961,50 @@ const Stream = {
     return p.length ? p[p.length - 1].x : clamp(S.ctrl.depthMin, 0, 100);
   },
 
+  // Dauer einer Bewegung von x nach to bei Tempo pct (k streckt sie)
+  travel(x, to, pct, k = 1) {
+    const mm = Math.abs(to - x) / 100 * 96;
+    const full = mm / (32 + clamp(pct, 0, 100) / 100 * 318) * 1000;
+    return Math.max(80, Math.round(Math.min(full * k, mm / 32 * 1000)));
+  },
+
   // Punkte erzeugen, bis die Folge bei `until` ms angekommen ist
   build(t, x, until) {
     const pts = [];
+    const mode = S.ctrl.mode || 'standard';
+    const lo = S.ctrl.depthMin, hi = S.ctrl.depthMax;
+    if (mode !== 'ultra') this.nextDeep = 0;
     while (t < until && pts.length < 98) {
+      // Ultra: in unregelmäßigen Abständen einmal ganz nach unten zum Anschlag, dann wieder zur Spitze
+      if (mode === 'ultra') {
+        if (!this.nextDeep) this.nextDeep = t + Math.round(rnd(6000, 15000));
+        if (t >= this.nextDeep) {
+          this.nextDeep = t + Math.round(rnd(8000, 25000));
+          const pct = clamp(Math.round(this.override ?? Engine.toSpeed(rnd(0.6, 1))), 1, 100);
+          t += this.travel(x, 0, pct); x = 0; pts.push({ t, x });
+          t += Math.round(rnd(120, 400)); pts.push({ t, x });
+          const top = clamp(Math.round(hi), 0, 100);
+          t += this.travel(x, top, pct); x = top; pts.push({ t, x });
+          S.live.speed = pct;
+          continue;
+        }
+      }
       const st = this.gen.next().value;
-      const lo = S.ctrl.depthMin, hi = S.ctrl.depthMax;
-      const to = clamp(Math.round(lo + st.to * (hi - lo)), 0, 100);
+      let to = clamp(Math.round(lo + st.to * (hi - lo)), 0, 100);
       let pct = this.override ?? Engine.toSpeed(st.f);
       let hold = st.hold;
-      const mode = S.ctrl.mode || 'standard';
-      if (mode === 'ultra') { pct = clamp(pct * rnd(1, 2), 0, 100); hold = 0; }
-      else if (mode === 'random') { pct = clamp(pct * rnd(0.7, 1.4), 1, 100); hold = Math.round(hold * rnd(0.6, 1.3)); }
-      const mm = Math.abs(to - x) / 100 * 96;
-      const full = mm / (32 + clamp(pct, 0, 100) / 100 * 318) * 1000;
-      const ms = Math.max(80, Math.round(Math.min(full * (st.k || 1), mm / 32 * 1000)));
-      t += ms; x = to;
+      if (mode === 'ultra') {
+        pct = clamp(pct * rnd(1, 2), 0, 100);
+        hold = Math.random() < 0.3 ? Math.round(rnd(80, 350)) : 0;   // mal ein kurzer Halt, sonst durchgehend
+      } else if (mode === 'random') {
+        pct = clamp(pct * rnd(0.7, 1.4), 1, 100); hold = Math.round(hold * rnd(0.6, 1.3));
+        // Hübe nach unten: mindestens 3 cm, manchmal bis 5 cm, ohne weit aus dem Bereich zu fallen
+        if (to < x - 3) {
+          const len = Math.random() < 0.3 ? rnd(45, 52) : rnd(31, 38);   // Prozent von 96 mm
+          to = clamp(Math.round(Math.min(to, Math.max(x - len, lo - 12))), 0, 100);
+        }
+      }
+      t += this.travel(x, to, pct, st.k || 1); x = to;
       pts.push({ t, x });
       if (hold > 0) { t += Math.round(hold); pts.push({ t, x }); }
       S.live.speed = Math.round(pct);
@@ -2031,7 +2059,9 @@ const Stream = {
         const fresh = [{ t, x }, ...this.build(t, x, t + 4000)];
         this.sent = [{ t: now, x: Math.round(this.posAt(now)) }, ...fresh];
         S.live.min = S.ctrl.depthMin; S.live.max = S.ctrl.depthMax; recordLive();
-        await this.send(fresh, true);
+        const r = await this.send(fresh, true);
+        if (token !== this.token) return;
+        if (!r.ok) { Partner.log('Stream: Aktualisierung abgelehnt, starte neu'); await this.begin(this.script); return; }
       } else if (now > last + 200) {
         Partner.log('Vorrat am Gerät leer (Seite war gebremst), starte neu');
         await this.begin(this.script); return;
@@ -2040,10 +2070,22 @@ const Stream = {
         const more = this.build(tail.t, tail.x, now + 14000);
         this.sent = this.sent.filter(p => p.t > now - 8000).concat(more);
         recordLive();
-        if (more.length) await this.send(more, false);
+        if (more.length) {
+          const r = await this.send(more, false);
+          if (token !== this.token) return;
+          if (!r.ok) { Partner.log('Stream: Nachschub abgelehnt, starte neu'); await this.begin(this.script); return; }
+        }
       }
     } catch (e) {}
     if (token === this.token && this.active) this.timer = setTimeout(() => this.pump(), 300);
+  },
+
+  // Neu aufsetzen, so wie Stopp und Start es tun, aber ohne das Gerät anzuhalten
+  async restart() {
+    if (!this.script || this.restarting) return;
+    this.restarting = true;
+    try { Partner.log('Stream neu gestartet (' + this.script + ')'); if (!(await this.begin(this.script))) Partner.log('Neustart des Streams fehlgeschlagen'); }
+    finally { this.restarting = false; }
   },
 
   halt() { this.token++; this.active = false; this.appliedOverride = null; this.override = null; clearTimeout(this.timer); this.timer = null; },
@@ -4142,7 +4184,7 @@ function bind() {
       S.auto.level = lvl; S.auto.manual = false; S.auto.locked = false;
       const cfg = AUTO_LEVELS[lvl];
       S.ctrl.speedMin = cfg.speedMin; S.ctrl.speed = cfg.speedMax;
-      if (S.play.active) Engine.start(S.play.scriptId);
+      if (S.play.active) { if (Stream.active) Stream.restart(); else Engine.start(S.play.scriptId); }
     }
     normalizeCtrl(); render();
   }));
