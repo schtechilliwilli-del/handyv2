@@ -2026,6 +2026,7 @@ const Stream = {
   },
 
   async begin(id) {
+    const cur = this.active && this.sent.length ? clamp(Math.round(this.posAt(this.head())), 0, 100) : null;
     this.halt();
     const token = this.token;
     this.script = id; this.override = null; this.index = 0; this.sig = this.settings(); this.stSig = this.struct(); this.nextDeep = 0;
@@ -2034,7 +2035,7 @@ const Stream = {
     await api(ep, 'PUT', body);
     const setup = await api('/hsp/setup', 'PUT', { stream_id: Math.floor(Math.random() * 1e6) + 1 });
     if (!setup.ok || token !== this.token) return false;
-    const x0 = clamp(Math.round(S.ctrl.depthMin), 0, 100);
+    const x0 = cur ?? clamp(Math.round(S.ctrl.depthMin), 0, 100);
     this.sent = [{ t: 0, x: x0 }, { t: 600, x: x0 }];
     this.sent.push(...this.build(600, x0, 5000));
     const add = await this.send(this.sent, true);
@@ -2057,20 +2058,15 @@ const Stream = {
       const sig = this.settings() + '|' + this.override;
       const changed = sig !== this.sig + '|' + this.appliedOverride;
       const last = this.sent[this.sent.length - 1].t;
-      if (changed && this.struct() !== this.stSig && Date.now() - this.lastSend > 400) {
-        // Modus, Stufe, Bereich oder Rhythmusdauer geändert: sauber neu aufsetzen (wie Stopp und Start)
-        Partner.log('Stream: Einstellung geändert, setze neu auf');
-        await this.begin(this.script); return;
-      }
-      if (changed && Date.now() - this.lastSend > 700) {
-        this.sig = this.settings(); this.appliedOverride = this.override;
-        const t = now + 400, x = Math.round(this.posAt(t));
-        const fresh = [{ t, x }, ...this.build(t, x, t + 4000)];
-        this.sent = [{ t: now, x: Math.round(this.posAt(now)) }, ...fresh];
-        S.live.min = S.ctrl.depthMin; S.live.max = S.ctrl.depthMax; recordLive();
-        const r = await this.send(fresh, true);
-        if (token !== this.token) return;
-        if (!r.ok) { Partner.log('Stream: Aktualisierung abgelehnt, starte neu'); await this.begin(this.script); return; }
+      if (changed) {
+        // Jede Änderung (Tempo, Modus, Bereich, Stufe): kurz abwarten, bis nicht mehr geschoben wird,
+        // dann sauber neu aufsetzen, so wie Stopp und Start (der Flush-Weg ließ das Gerät stehen)
+        if (sig !== this.seenSig) { this.seenSig = sig; this.changeAt = Date.now(); }
+        else if (Date.now() - this.changeAt > 350) {
+          Partner.log('Stream: Einstellung geändert, setze neu auf');
+          this.seenSig = null;
+          await this.begin(this.script); return;
+        }
       } else if (now > last + 200) {
         Partner.log('Vorrat am Gerät leer (Seite war gebremst), starte neu');
         await this.begin(this.script); return;
