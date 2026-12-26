@@ -414,15 +414,13 @@
     </div>
   </div>
 
+  <input type="range" id="speedMinSlider" min="0" max="95" value="15" style="display:none" />
+  <span id="speedMinVal" style="display:none"></span>
   <div class="slider-row" style="margin-top:18px">
-    <span class="slider-label">Min Speed</span>
-    <input type="range" id="speedMinSlider" min="0" max="95" value="15" disabled />
-    <span class="slider-val" id="speedMinVal">15%</span>
-  </div>
-  <div class="slider-row">
-    <span class="slider-label">Max Speed</span>
+    <span class="slider-label">Tempo</span>
     <input type="range" id="speedSlider" min="1" max="100" value="50" disabled />
     <span class="slider-val" id="speedVal">50%</span>
+    <button id="btnSpeedRandom" class="btn-auto" style="flex:none;padding:6px 10px;margin-left:6px;" title="Tempo schwankt zufällig um den eingestellten Wert">🎲</button>
   </div>
   <div style="display:flex;gap:8px;margin-top:4px;margin-bottom:12px;">
     <button id="btnScriptStandard" class="btn-auto active-medium" style="flex:1;">Standard</button>
@@ -724,7 +722,7 @@ const apiUrl = (ep) => CFG.PROXY + (CFG.API === 'v3' ? '/v3' : '') + ep;
 const S = {
   conn:  { key: '', connected: false, status: '', text: 'Nicht verbunden' },
   play:  { active: false, scriptId: null, ohGott: false, startedAt: null },
-  ctrl:  { speed: 50, speedMin: 15, depthMin: 5, depthMax: 95, step: 10, minHub: 2.0, userTouchedSpeed: false, mode: 'standard' },
+  ctrl:  { speed: 50, speedMin: 15, depthMin: 5, depthMax: 95, step: 10, minHub: 2.0, userTouchedSpeed: false, mode: 'standard', speedRandom: false, speedHi: 50 },
   og:    { dMin: 0, dMax: 100, pause: 0 },
   manualPause: { active: false },   // interner Engine-Zustand: Geraet gerade angehalten?
   pause: {                          // Nutzer-Einstellungen fuer den automatischen Pause-Modus
@@ -765,7 +763,9 @@ const fmt = s => { s = Math.max(0, Math.round(s)); return String(Math.floor(s / 
 function normalizeCtrl() {
   const c = S.ctrl;
   c.speed = clamp(c.speed, 1, 100);
-  c.speedMin = clamp(c.speedMin, 0, Math.max(0, c.speed - CFG.MIN_SPEED_GAP));
+  // Ein Tempo-Regler: Zufall schwankt +-25 um den Wert, sonst leichte Variation knapp darunter
+  if (c.speedRandom) { c.speedMin = Math.max(1, c.speed - 25); c.speedHi = Math.min(100, c.speed + 25); }
+  else { c.speedMin = Math.max(1, Math.round(c.speed * 0.75)); c.speedHi = c.speed; }
   c.depthMax = clamp(c.depthMax, 10, 100);
   c.depthMin = clamp(c.depthMin, 0, c.depthMax - CFG.MIN_DEPTH_GAP);
   c.minHub = clamp(c.minHub, 2.0, 7.0);
@@ -807,6 +807,7 @@ function render() {
   normalizeCtrl();
   const c = S.ctrl, on = S.play.active;
   EL.speedSlider.value = c.speed;        EL.speedVal.textContent = Math.round(c.speed) + '%';
+  { const b = document.getElementById('btnSpeedRandom'); if (b) b.classList.toggle('active-medium', !!c.speedRandom); }
   EL.speedMinSlider.value = c.speedMin;  EL.speedMinVal.textContent = Math.round(c.speedMin) + '%';
   EL.minHubSlider.value = c.minHub;      EL.minHubVal.textContent = (+c.minHub).toFixed(1) + ' cm';
   EL.segDurSlider.value = S.rhythm.segDur;  EL.segDurVal.textContent = S.rhythm.segDur + 's';
@@ -1945,7 +1946,7 @@ const Stream = {
 
   wants(id) { return CFG.API === 'v3' && PATTERNS[id] && !(S.customRhythms[id] || []).length; },
   settings() {
-    return [S.ctrl.depthMin, S.ctrl.depthMax, S.ctrl.speedMin, S.ctrl.speed, S.ctrl.mode, S.auto.level, S.rhythm.segDur, Partner.level, Partner.cap].join('|');
+    return [S.ctrl.depthMin, S.ctrl.depthMax, S.ctrl.speedMin, S.ctrl.speedHi, S.ctrl.speed, S.ctrl.mode, S.auto.level, S.rhythm.segDur, Partner.level, Partner.cap].join('|');
   },
   struct() { return [S.ctrl.depthMin, S.ctrl.depthMax, S.ctrl.mode, S.auto.level, S.rhythm.segDur].join('|'); },
   head() { return Date.now() - this.startedAt; },
@@ -1974,17 +1975,19 @@ const Stream = {
     const pts = [];
     const mode = S.ctrl.mode || 'standard';
     const lo = S.ctrl.depthMin, hi = S.ctrl.depthMax;
-    if (mode !== 'ultra') this.nextDeep = 0;
+    if (mode === 'standard') this.nextDeep = 0;
+    // Ausreißer zum Anschlag: Zonen im unteren Bereich (Wurzel) gehen ganz nach oben, alle anderen ganz nach unten
+    const up = hi <= 50;
     while (t < until && pts.length < 98) {
-      // Ultra: in unregelmäßigen Abständen einmal ganz nach unten zum Anschlag, dann wieder zur Spitze
-      if (mode === 'ultra') {
-        if (!this.nextDeep) this.nextDeep = t + Math.round(rnd(3000, 8000));
+      if (mode !== 'standard') {
+        const ivl = mode === 'ultra' ? [5000, 12000] : [12000, 30000];
+        if (!this.nextDeep) this.nextDeep = t + Math.round(rnd(ivl[0] * 0.6, ivl[1] * 0.6));
         if (t >= this.nextDeep) {
-          this.nextDeep = t + Math.round(rnd(5000, 12000));
+          this.nextDeep = t + Math.round(rnd(ivl[0], ivl[1]));
           const pct = clamp(Math.round(this.override ?? Engine.toSpeed(rnd(0.6, 1))), 1, 100);
-          t += this.travel(x, 0, pct); x = 0; pts.push({ t, x });
-                    const top = clamp(Math.round(hi), 0, 100);
-          t += this.travel(x, top, pct); x = top; pts.push({ t, x });
+          const far = up ? 100 : 0, back = up ? clamp(Math.round(lo), 0, 100) : clamp(Math.round(hi), 0, 100);
+          t += this.travel(x, far, pct); x = far; pts.push({ t, x });
+          t += this.travel(x, back, pct); x = back; pts.push({ t, x });
           S.live.speed = pct;
           continue;
         }
@@ -2110,13 +2113,13 @@ const Engine = {
 
   // erlaubtes Speed-Fenster: Nutzer-Slider ∩ Auto-Level
   window() {
-    let lo = S.ctrl.speedMin, hi = S.ctrl.speed;
+    let lo = S.ctrl.speedMin, hi = S.ctrl.speedHi;
     const lvl = S.auto.level && AUTO_LEVELS[S.auto.level];
     if (lvl) { lo = Math.max(lo, lvl.speedMin); hi = Math.min(hi, lvl.speedMax); }
     if (hi - lo < 1) lo = Math.max(0, hi - 1);
     return [lo, hi];
   },
-  toSpeed(f) { const [lo, hi] = this.window(); return Math.max(1, lo + clamp(f, 0, 1) * (hi - lo)); },
+  toSpeed(f) { if (S.ctrl.speedRandom) f = Math.random(); const [lo, hi] = this.window(); return Math.max(1, lo + clamp(f, 0, 1) * (hi - lo)); },
   toDepth(f) { return S.ctrl.depthMin + clamp(f, 0, 1) * (S.ctrl.depthMax - S.ctrl.depthMin); },
 
   start(scriptId) {
@@ -4097,7 +4100,6 @@ let sliderTimer = null;
 function onSliderInput() {
   markManual();
   S.ctrl.speed    = +EL.speedSlider.value;
-  S.ctrl.speedMin = +EL.speedMinSlider.value;
   S.ctrl.userTouchedSpeed = true;
   normalizeCtrl();
   EL.speedVal.textContent = Math.round(S.ctrl.speed) + '%';
@@ -4124,7 +4126,9 @@ function bind() {
   EL.btnOhGott.addEventListener('click', () => OhGott.run());
   EL.btnSkip.addEventListener('click', () => Modes.skip());
 
-  ['speedSlider','speedMinSlider'].forEach(id => EL[id].addEventListener('input', onSliderInput));
+  EL.speedSlider.addEventListener('input', onSliderInput);
+  const bsr = document.getElementById('btnSpeedRandom');
+  if (bsr) bsr.addEventListener('click', () => { S.ctrl.speedRandom = !S.ctrl.speedRandom; normalizeCtrl(); render(); if (S.play.active && Engine.idle()) Dev.setVelocity(S.ctrl.speed); });
   EL.minHubSlider.addEventListener('input', () => {
     S.ctrl.minHub = +EL.minHubSlider.value;
     EL.minHubVal.textContent = (+S.ctrl.minHub).toFixed(1) + ' cm';
