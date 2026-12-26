@@ -1995,12 +1995,15 @@ const Stream = {
     const pts = [];
     const mode = S.ctrl.mode || 'standard';
     const lo = S.ctrl.depthMin, hi = S.ctrl.depthMax;
-    if (mode === 'standard') this.nextDeep = 0;
+    // Ausreißer-Takt: aus dem Skript-Modus und aus der Stufe (No Mercy = oft, Mittel = manchmal), der häufigere gilt
+    const mIvl = mode === 'ultra' ? [5000, 12000] : mode === 'random' ? [12000, 30000] : null;
+    const lIvl = S.auto.level === 'nomercy' ? [5000, 12000] : S.auto.level === 'medium' ? [12000, 30000] : null;
+    const ivl = mIvl && lIvl ? (mIvl[0] <= lIvl[0] ? mIvl : lIvl) : (mIvl || lIvl);
+    if (!ivl) this.nextDeep = 0;
     // Ausreißer zum Anschlag: Zonen im unteren Bereich (Wurzel) gehen ganz nach oben, alle anderen ganz nach unten
     const up = hi <= 50;
     while (t < until && pts.length < 98) {
-      if (mode !== 'standard') {
-        const ivl = mode === 'ultra' ? [5000, 12000] : [12000, 30000];
+      if (ivl) {
         if (!this.nextDeep) this.nextDeep = t + Math.round(rnd(ivl[0] * 0.6, ivl[1] * 0.6));
         if (t >= this.nextDeep) {
           this.nextDeep = t + Math.round(rnd(ivl[0], ivl[1]));
