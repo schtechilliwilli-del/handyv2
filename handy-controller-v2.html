@@ -765,7 +765,7 @@ function normalizeCtrl() {
   c.speed = clamp(c.speed, 1, 100);
   // Ein Tempo-Regler: Zufall schwankt +-25 um den Wert, sonst leichte Variation knapp darunter
   if (c.speedRandom) { c.speedMin = Math.max(1, c.speed - 25); c.speedHi = Math.min(100, c.speed + 25); }
-  else { c.speedMin = Math.max(1, Math.round(c.speed * 0.75)); c.speedHi = c.speed; }
+  else { c.speedMin = Math.max(1, Math.round(c.speed * 0.9)); c.speedHi = c.speed; }
   c.depthMax = clamp(c.depthMax, 10, 100);
   c.depthMin = clamp(c.depthMin, 0, c.depthMax - CFG.MIN_DEPTH_GAP);
   c.minHub = clamp(c.minHub, 2.0, 7.0);
@@ -1986,7 +1986,7 @@ const Stream = {
   // Dauer einer Bewegung von x nach to bei Tempo pct (k streckt sie)
   travel(x, to, pct, k = 1) {
     const mm = Math.abs(to - x) / 100 * 96;
-    const full = mm / (32 + clamp(pct, 0, 100) / 100 * 318) * 1000;
+    const full = mm / (32 + clamp(pct, 0, 100) / 100 * 368) * 1000;
     return Math.max(170, Math.round(Math.min(full * k, mm / 32 * 1000)));
   },
 
